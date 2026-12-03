@@ -5,7 +5,7 @@
 | Backend | [`.github/workflows/backend.yml`](workflows/backend.yml) |
 | Frontend | [`.github/workflows/frontend.yml`](workflows/frontend.yml) |
 
-CI builds **vendor + Vite assets** and uploads them over FTPS. You do **not** need cPanel Terminal / SSH.
+CI builds Vite assets and uploads the Laravel app over FTPS. **`vendor/` is not uploaded** (too slow over FTPS) — zip/`vendor` manual upload once (and again after `composer.lock` changes).
 
 ## Production URLs
 
@@ -34,15 +34,23 @@ CORS_ALLOWED_ORIGINS=https://heyraki.newgenideas.com
 SETUP_KEY=pick-a-long-random-string
 ```
 
-## After each backend deploy — browser only
+## Manual `vendor/` (once)
 
-1. Wait for GitHub **Backend CI/CD** deploy to finish (`vendor/` is included now).
-2. Open (use your `SETUP_KEY`):
+On your PC:
 
-   `https://heyraki.newgenideas.com/api/setup.php?key=pick-a-long-random-string`
+```bash
+cd backend
+composer install --no-dev --optimize-autoloader
+```
 
-3. You should see **Setup finished** (migrate + storage link + config cache).
-4. In File Manager, **delete** `api/public/setup.php`.
+Zip the `backend/vendor` folder → File Manager upload/extract into `api/vendor/`.  
+Repeat only when dependencies change (`composer.lock`).
+
+## After backend deploy — browser
+
+1. Confirm `api/vendor/` exists on the server.
+2. Open: `https://heyraki.newgenideas.com/api/setup.php?key=pick-a-long-random-string`
+3. After **Setup finished**, delete `api/public/setup.php`.
 
 ## Smoke test
 

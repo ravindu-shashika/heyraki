@@ -74,19 +74,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          extensions: mbstring, xml, ctype, iconv, mysql, bcmath, gd
-
-      - name: Install Production Dependencies
-        working-directory: backend
-        run: |
-          composer install --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --no-dev --optimize-autoloader
-          php -r "file_exists('.env') || copy('.env.example', '.env');"
-          php artisan package:discover --ansi
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -101,6 +88,7 @@ jobs:
           npm run build
 
       # FTPS clients crash on 0-byte uploads (ERR_SSL_TLSV1_ALERT_DECODE_ERROR on data socket).
+      # vendor/ is excluded — upload manually via File Manager (zip).
       - name: Remove zero-byte files before FTPS deploy
         run: |
           find ./backend -type f -empty \
@@ -123,6 +111,7 @@ jobs:
           exclude: |
             **/.git*
             **/.git*/**
+            **/vendor/**
             **/node_modules/**
             **/tests/**
             **/.env
@@ -134,4 +123,5 @@ jobs:
             **/public/storage/**
             **/.DS_Store
             **/Thumbs.db
+
 
