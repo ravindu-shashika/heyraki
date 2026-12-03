@@ -20,7 +20,7 @@ CI builds **vendor + Vite assets** and uploads them over FTPS. You do **not** ne
 | `FTP_SERVER` | cPanel FTP host |
 | `FTP_USERNAME` | FTP user |
 | `FTP_PASSWORD` | FTP password |
-| `NEXT_PUBLIC_API_URL` | `https://heyraki.newgenideas.com/api` |
+| `NEXT_PUBLIC_API_URL` | optional — defaults to `https://heyraki.newgenideas.com/api` |
 
 ## One-time server `.env` (File Manager)
 
