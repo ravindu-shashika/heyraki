@@ -30,6 +30,12 @@ const nextConfig: NextConfig = {
         port: '8000',
         pathname: '/storage/**',
       },
+      {
+        protocol: 'https',
+        hostname: 'heyraki.newgenideas.com',
+        port: '',
+        pathname: '/api/storage/**',
+      },
     ],
   },
   transpilePackages: ['motion'],

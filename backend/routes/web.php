@@ -15,7 +15,19 @@ use App\Http\Controllers\Store\ProductController;
 use App\Http\Controllers\Store\ShopController;
 use App\Http\Controllers\Store\WishlistController;
 use App\Http\Middleware\AdminAuthenticate;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
+
+$clearConfigCache = function () {
+    Artisan::call('config:clear');
+
+    return response(trim(Artisan::output()) ?: 'Configuration cache cleared successfully.', 200)
+        ->header('Content-Type', 'text/plain; charset=UTF-8');
+};
+
+// Production (app in /api): https://heyraki.newgenideas.com/api/config-clear
+Route::get('/config-clear', $clearConfigCache);
+Route::get('/api/config-clear', $clearConfigCache);
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');

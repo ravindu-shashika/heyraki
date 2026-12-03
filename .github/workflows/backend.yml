@@ -81,8 +81,11 @@ jobs:
           extensions: mbstring, xml, ctype, iconv, mysql, bcmath, gd
 
       - name: Install Production Dependencies
-        run: composer install --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --no-dev --optimize-autoloader
         working-directory: backend
+        run: |
+          composer install --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --no-dev --optimize-autoloader
+          php -r "file_exists('.env') || copy('.env.example', '.env');"
+          php artisan package:discover --ansi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -120,7 +123,6 @@ jobs:
           exclude: |
             **/.git*
             **/.git*/**
-            **/vendor/**
             **/node_modules/**
             **/tests/**
             **/.env
@@ -132,3 +134,4 @@ jobs:
             **/public/storage/**
             **/.DS_Store
             **/Thumbs.db
+

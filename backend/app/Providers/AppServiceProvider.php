@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Services\CartService;
 use App\Services\WishlistService;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -20,6 +21,14 @@ class AppServiceProvider extends ServiceProvider
     {
         // MariaDB/InnoDB utf8mb4 index length limit
         Schema::defaultStringLength(191);
+
+        $appUrl = rtrim((string) config('app.url'), '/');
+        if ($appUrl !== '') {
+            URL::forceRootUrl($appUrl);
+            if (str_starts_with($appUrl, 'https://')) {
+                URL::forceScheme('https');
+            }
+        }
 
         View::composer('storefront.*', function ($view) {
             $view->with('cartCount', app(CartService::class)->count());
