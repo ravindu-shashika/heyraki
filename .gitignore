@@ -1,0 +1,24 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.cursor/
+*.log
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Dependencies / build
+**/node_modules/
+**/vendor/
+front/.next/
+front/out/
+backend/public/build/
+backend/public/hot/
+backend/public/storage
+backend/storage/*.key
+backend/storage/pail
+backend/.phpunit.result.cache

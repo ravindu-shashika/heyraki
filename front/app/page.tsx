@@ -1,0 +1,3308 @@
+'use client';
+
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  Search,
+  ShoppingBag,
+  Menu,
+  X,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+  Truck,
+  ShieldCheck,
+  Heart,
+  SlidersHorizontal,
+  CheckCircle2,
+  MapPin,
+  Ruler,
+  UserCheck,
+  RotateCcw,
+  Mail,
+  Phone,
+  Clock,
+  Send,
+  MessageSquare,
+} from 'lucide-react';
+import {
+  TEE_FIT_SERIES,
+  SIDEBAR_TAXONOMY,
+  Product,
+  GenderCategory,
+  DivisionCategory,
+  SizeOption,
+  formatLKR,
+} from '@/lib/catalog-data';
+import { fetchProducts, fetchCategories, fetchBanners, placeOrder, type ApiBanner } from '@/lib/api';
+import { mapApiProduct, mapApiTaxonomy } from '@/lib/map-api-product';
+import { motion, AnimatePresence } from 'motion/react';
+import GarmentVisual from '@/components/GarmentVisual';
+import Hero3DShowcase from '@/components/Hero3DShowcase';
+import ProductMedia from '@/components/ProductMedia';
+
+export interface CartItem {
+  product: Product;
+  size: SizeOption;
+  quantity: number;
+}
+
+type CustomerCheckoutDetails = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+};
+
+type CompletedOrderReceipt = {
+  orderId: string;
+  paymentId: string;
+  amount: number;
+  customer: CustomerCheckoutDetails;
+  paymentMethod: string;
+  paidAt: string;
+  itemCount: number;
+};
+
+type ActiveView = 'home' | 'shop' | 'pdp' | 'cart' | 'about' | 'contact' | 'teamwear' | 'wishlist';
+
+type SidebarTaxonomy = typeof SIDEBAR_TAXONOMY;
+
+const ALL_SIZES: SizeOption[] = ['XS', 'S', 'M', 'L', 'XL', '2XL'];
+const EMPTY_CUSTOMER: CustomerCheckoutDetails = {
+  firstName: '',
+  lastName: '',
+  email: '',
+  phone: '',
+  address: '',
+  city: '',
+};
+
+export default function HeyrakiEcommerceStore() {
+  // Navigation & View State
+  const [activeView, setActiveView] = useState<ActiveView>('home');
+  const [previousView, setPreviousView] = useState<ActiveView>('home');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  // Contact Us Form State
+  const [contactForm, setContactForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    topic: 'Order & Sizing Support',
+    message: '',
+  });
+  const [contactSubmitted, setContactSubmitted] = useState(false);
+
+  // Catalog Filters
+  const [selectedGender, setSelectedGender] = useState<GenderCategory | 'All'>('All');
+  const [selectedDivision, setSelectedDivision] = useState<DivisionCategory | 'All'>('All');
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string | 'All'>('Shirts');
+  const [selectedSeriesId, setSelectedSeriesId] = useState<string | 'All'>('All');
+  const [selectedDropId, setSelectedDropId] = useState<string | 'All'>('All');
+  const [selectedSizeFilter, setSelectedSizeFilter] = useState<SizeOption | 'All'>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
+
+  // Catalog from Laravel API
+  const [products, setProducts] = useState<Product[]>([]);
+  const [sidebarTaxonomy, setSidebarTaxonomy] = useState<SidebarTaxonomy>(SIDEBAR_TAXONOMY);
+  const [banners, setBanners] = useState<ApiBanner[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  // Product Detail Page (PDP) State
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedSize, setSelectedSize] = useState<SizeOption>('XL');
+  const [pdpGalleryIndex, setPdpGalleryIndex] = useState<0 | 1 | 2>(0);
+  const [favourites, setFavourites] = useState<string[]>([]);
+  const [recommendCarouselOffset, setRecommendCarouselOffset] = useState(0);
+  const [homeTeeTab, setHomeTeeTab] = useState<'ALL' | 'STREET' | 'ACTIVE' | 'LIMITED'>('ALL');
+
+  // Modals (Page 4 Added to Cart, Size Guide, In-Store Stock, Dummy Auth)
+  const [addedToCartModalItem, setAddedToCartModalItem] = useState<CartItem | null>(null);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+  const [storeStockModalOpen, setStoreStockModalOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [isLoggedInDummy, setIsLoggedInDummy] = useState(false);
+  const [dummyAuthEmail, setDummyAuthEmail] = useState('');
+  const [dummyAuthPassword, setDummyAuthPassword] = useState('');
+
+  // Cart starts empty — filled by shop/PDP actions
+  const [cart, setCart] = useState<CartItem[]>([]);
+
+  // COD Checkout customer + receipt state
+  const [customerDetails, setCustomerDetails] = useState<CustomerCheckoutDetails>(EMPTY_CUSTOMER);
+  const [completedReceipt, setCompletedReceipt] = useState<CompletedOrderReceipt | null>(null);
+  const [orderSubmitting, setOrderSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+
+  const announcementBanner = useMemo(
+    () => banners.find((b) => b.placement === 'announcement') || null,
+    [banners]
+  );
+  const heroBanner = useMemo(
+    () => banners.find((b) => b.placement === 'hero') || null,
+    [banners]
+  );
+  const secondaryBanner = useMemo(
+    () => banners.find((b) => b.placement === 'home_secondary') || null,
+    [banners]
+  );
+
+  /** Latest Drops cards from API products (drop_label) with backend cover images */
+  const latestDrops = useMemo(() => {
+    const byDrop = new Map<string, Product[]>();
+    for (const product of products) {
+      if (!product.dropId) continue;
+      const list = byDrop.get(product.dropId) || [];
+      list.push(product);
+      byDrop.set(product.dropId, list);
+    }
+
+    const fromLabels = Array.from(byDrop.entries())
+      .slice(0, 3)
+      .map(([dropId, items]) => {
+        const cover = items.find((item) => Boolean(item.imageUrl)) || items[0];
+        return {
+          id: dropId,
+          title: dropId,
+          tag: cover.tag,
+          subtitle: cover.gsm || cover.seriesId || 'Studio Drop',
+          description: cover.description,
+          product: cover,
+        };
+      });
+
+    if (fromLabels.length > 0) return fromLabels;
+
+    // Fallback: first 3 catalog products with backend images
+    return products.slice(0, 3).map((cover) => ({
+      id: cover.slug || cover.id,
+      title: cover.name,
+      tag: cover.tag,
+      subtitle: cover.gsm || cover.brandName || 'Heyraki',
+      description: cover.description,
+      product: cover,
+    }));
+  }, [products]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadCatalog() {
+      setCatalogLoading(true);
+      setCatalogError(null);
+      try {
+        const [apiProducts, apiCategories, apiBanners] = await Promise.all([
+          fetchProducts(),
+          fetchCategories(),
+          fetchBanners(),
+        ]);
+        if (cancelled) return;
+        setProducts(apiProducts.map(mapApiProduct));
+        const mappedTaxonomy = mapApiTaxonomy(apiCategories);
+        setSidebarTaxonomy(mappedTaxonomy.length > 0 ? mappedTaxonomy : SIDEBAR_TAXONOMY);
+        setBanners(apiBanners);
+      } catch (err) {
+        if (cancelled) return;
+        setCatalogError(err instanceof Error ? err.message : 'Failed to load catalog');
+        setProducts([]);
+      } finally {
+        if (!cancelled) setCatalogLoading(false);
+      }
+    }
+
+    loadCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Navigate Helper
+  const navigateTo = (view: ActiveView) => {
+    setPreviousView(activeView);
+    setActiveView(view);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Open Product Detail Page (Page 3)
+  const openProductDetail = (product: Product) => {
+    setSelectedProduct(product);
+    const defaultSize = product.availableSizes.includes('XL')
+      ? 'XL'
+      : product.availableSizes[0] || 'M';
+    setSelectedSize(defaultSize);
+    setPdpGalleryIndex(0);
+    navigateTo('pdp');
+  };
+
+  // Navigate to Shop with specific filters
+  const openShopWithFilter = (opts?: {
+    gender?: GenderCategory | 'All';
+    division?: DivisionCategory | 'All';
+    subcategory?: string | 'All';
+    seriesId?: string | 'All';
+    dropId?: string | 'All';
+  }) => {
+    setSelectedGender(opts?.gender ?? 'All');
+    setSelectedDivision(opts?.division ?? 'All');
+    setSelectedSubcategory(opts?.subcategory ?? 'All');
+    setSelectedSeriesId(opts?.seriesId ?? 'All');
+    setSelectedDropId(opts?.dropId ?? 'All');
+    setSelectedSizeFilter('All');
+    navigateTo('shop');
+  };
+
+  // Reset all catalog filters
+  const resetCatalogFilters = () => {
+    setSelectedGender('All');
+    setSelectedDivision('All');
+    setSelectedSubcategory('All');
+    setSelectedSeriesId('All');
+    setSelectedDropId('All');
+    setSelectedSizeFilter('All');
+    setSearchQuery('');
+    setSortBy('featured');
+  };
+
+  // Filtered Products for Shop Catalog (Page 2)
+  const filteredProducts = useMemo(() => {
+    return products.filter((item) => {
+      if (selectedGender !== 'All' && item.gender !== selectedGender) return false;
+      if (
+        selectedDivision !== 'All' &&
+        item.division !== selectedDivision &&
+        item.tag !== (selectedDivision === 'Event Tees' ? 'LIMITED' : undefined)
+      )
+        return false;
+      if (selectedSubcategory !== 'All' && item.subcategory !== selectedSubcategory) return false;
+      if (selectedSeriesId !== 'All' && item.seriesId !== selectedSeriesId) return false;
+      if (selectedDropId !== 'All' && item.dropId !== selectedDropId) return false;
+      if (selectedSizeFilter !== 'All' && !item.availableSizes.includes(selectedSizeFilter))
+        return false;
+      if (searchQuery.trim() !== '') {
+        const q = searchQuery.toLowerCase();
+        const matchName = item.name.toLowerCase().includes(q);
+        const matchSub = item.subcategory.toLowerCase().includes(q);
+        const matchDesc = item.description.toLowerCase().includes(q);
+        const matchCode = item.graphicCode.toLowerCase().includes(q);
+        if (!matchName && !matchSub && !matchDesc && !matchCode) return false;
+      }
+      return true;
+    }).sort((a, b) => {
+      if (sortBy === 'price-asc') return a.price - b.price;
+      if (sortBy === 'price-desc') return b.price - a.price;
+      return 0;
+    });
+  }, [
+    products,
+    selectedGender,
+    selectedDivision,
+    selectedSubcategory,
+    selectedSeriesId,
+    selectedDropId,
+    selectedSizeFilter,
+    searchQuery,
+    sortBy,
+  ]);
+
+  // Cart Calculations
+  const totalCartItems = useMemo(
+    () => cart.reduce((acc, item) => acc + item.quantity, 0),
+    [cart]
+  );
+  const totalProductCost = useMemo(
+    () => cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0),
+    [cart]
+  );
+
+  // Add to Cart Handler -> Opens Page 4 "Added To Cart" Modal Overlay
+  const handleAddToCart = (product: Product, size: SizeOption) => {
+    const newItem: CartItem = { product, size, quantity: 1 };
+    setCart((prev) => {
+      const existingIndex = prev.findIndex(
+        (i) => i.product.id === product.id && i.size === size
+      );
+      if (existingIndex > -1) {
+        const updated = [...prev];
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          quantity: updated[existingIndex].quantity + 1,
+        };
+        return updated;
+      }
+      return [...prev, newItem];
+    });
+    setAddedToCartModalItem(newItem);
+    setCompletedReceipt(null);
+  };
+
+  const handleUpdateQuantity = (productId: string, size: SizeOption, quantity: number) => {
+    if (quantity <= 0) {
+      handleRemoveFromCart(productId, size);
+      return;
+    }
+    setCart((prev) =>
+      prev.map((item) =>
+        item.product.id === productId && item.size === size
+          ? { ...item, quantity }
+          : item
+      )
+    );
+  };
+
+  const handleRemoveFromCart = (productId: string, size: SizeOption) => {
+    setCart((prev) =>
+      prev.filter((item) => !(item.product.id === productId && item.size === size))
+    );
+  };
+
+  const toggleFavourite = (productId: string) => {
+    setFavourites((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
+  };
+
+  // Wishlist Products (All products marked as favourites)
+  const wishlistProducts = useMemo(
+    () => products.filter((p) => favourites.includes(p.id)),
+    [products, favourites]
+  );
+
+  const handleAddAllWishlistToCart = () => {
+    if (wishlistProducts.length === 0) return;
+    setCart((prev) => {
+      const updated = [...prev];
+      wishlistProducts.forEach((product) => {
+        const defaultSize: SizeOption = product.availableSizes.includes('L')
+          ? 'L'
+          : product.availableSizes[0] || 'M';
+        const existingIndex = updated.findIndex(
+          (i) => i.product.id === product.id && i.size === defaultSize
+        );
+        if (existingIndex > -1) {
+          updated[existingIndex] = {
+            ...updated[existingIndex],
+            quantity: updated[existingIndex].quantity + 1,
+          };
+        } else {
+          updated.push({ product, size: defaultSize, quantity: 1 });
+        }
+      });
+      return updated;
+    });
+    navigateTo('cart');
+  };
+
+  // Complementary & Recommended products for PDP (Page 3)
+  const completeTheLookProducts = useMemo(() => {
+    if (!selectedProduct) return [];
+    return products
+      .filter((p) => p.id !== selectedProduct.id && p.gender === selectedProduct.gender)
+      .slice(0, 3);
+  }, [products, selectedProduct]);
+
+  const youMayAlsoLikeProducts = useMemo(() => {
+    if (!selectedProduct) return [];
+    return products.filter((p) => p.id !== selectedProduct.id);
+  }, [products, selectedProduct]);
+
+  const visibleRecommended = useMemo(() => {
+    const list = youMayAlsoLikeProducts;
+    if (list.length === 0) return [];
+    const start = recommendCarouselOffset % list.length;
+    const doubled = [...list, ...list];
+    return doubled.slice(start, start + 4);
+  }, [youMayAlsoLikeProducts, recommendCarouselOffset]);
+
+  const handlePlaceCodOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (cart.length === 0 || orderSubmitting) return;
+
+    const missingNumericId = cart.some((item) => item.product.numericId == null);
+    if (missingNumericId) {
+      setOrderError('Some cart items are missing product IDs. Refresh the catalog and try again.');
+      return;
+    }
+
+    setOrderSubmitting(true);
+    setOrderError(null);
+    try {
+      const order = await placeOrder({
+        first_name: customerDetails.firstName,
+        last_name: customerDetails.lastName,
+        email: customerDetails.email,
+        phone: customerDetails.phone,
+        address: customerDetails.address,
+        city: customerDetails.city,
+        items: cart.map((item) => ({
+          product_id: item.product.numericId as number,
+          size: item.size,
+          quantity: item.quantity,
+        })),
+      });
+
+      setCompletedReceipt({
+        orderId: order.order_number,
+        paymentId: order.order_number,
+        amount: order.total,
+        customer: { ...customerDetails },
+        paymentMethod: 'Cash on Delivery',
+        paidAt: new Date().toLocaleString(),
+        itemCount: cart.reduce((acc, item) => acc + item.quantity, 0),
+      });
+      setCart([]);
+    } catch (err) {
+      setOrderError(err instanceof Error ? err.message : 'Failed to place order');
+    } finally {
+      setOrderSubmitting(false);
+    }
+  };
+
+  const handleResetCustomer = () => {
+    setCustomerDetails(EMPTY_CUSTOMER);
+    setOrderError(null);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-zinc-950">
+      {(catalogLoading || catalogError) && (
+        <div
+          className={`px-4 sm:px-8 py-2 text-xs font-medium text-center ${
+            catalogError
+              ? 'bg-amber-100 text-amber-950 border-b border-amber-200'
+              : 'bg-zinc-100 text-zinc-700 border-b border-zinc-200'
+          }`}
+        >
+          {catalogError
+            ? `Catalog unavailable: ${catalogError}. Showing empty shop until the API is reachable.`
+            : 'Loading catalog from Heyraki API…'}
+        </div>
+      )}
+
+      {/* Top Utility Auth Bar */}
+      <div className="bg-zinc-950 text-zinc-300 px-4 sm:px-8 py-2 text-xs">
+        <div className="max-w-[1380px] mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-2.5 font-mono text-[11px] text-zinc-400">
+            <span className="text-white font-semibold">LKR (Rs.)</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {announcementBanner?.title || 'Free Islandwide Express Shipping'}
+            </span>
+            <span aria-hidden="true" className="hidden md:inline">·</span>
+            <span className="hidden md:inline text-zinc-300">
+              {announcementBanner?.subtitle || '280 GSM Heavyweight Cotton Archive'}
+            </span>
+          </div>
+          <div className="flex items-center gap-4 text-[11px]">
+            {isLoggedInDummy ? (
+              <button
+                onClick={() => setAuthModalOpen(true)}
+                className="text-zinc-200 hover:text-white font-medium flex items-center gap-1.5 cursor-pointer"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{customerDetails.firstName}</span>
+              </button>
+            ) : null}
+            <span className="text-zinc-700">|</span>
+            <button
+              onClick={() => setAuthModalOpen(true)}
+              className="text-zinc-300 hover:text-white font-medium transition-colors cursor-pointer"
+            >
+              Sign in
+            </button>
+            <button
+              onClick={() => setAuthModalOpen(true)}
+              className="text-zinc-300 hover:text-white font-medium transition-colors cursor-pointer"
+            >
+              Log in
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Primary Header (Strict 3-Zone Top Bar Contract) */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xl border-b border-zinc-200/80">
+        <div className="max-w-[1380px] mx-auto px-4 sm:px-8 h-18 flex items-center justify-between gap-8">
+          {/* Zone 1: Brand Wordmark */}
+          <button
+            onClick={() => navigateTo('home')}
+            className="font-['Barlow_Condensed'] italic font-extrabold text-3xl sm:text-4xl tracking-tight text-zinc-950 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            heyraki
+          </button>
+
+          {/* Zone 2: Clean Single-Line Nav Links */}
+          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-zinc-600">
+            <button
+              onClick={() => navigateTo('home')}
+              className={`py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'home'
+                  ? 'text-zinc-950 font-bold border-b-2 border-zinc-950'
+                  : 'hover:text-zinc-950'
+              }`}
+            >
+              Home
+            </button>
+            <button
+              onClick={() => {
+                resetCatalogFilters();
+                navigateTo('shop');
+              }}
+              className={`py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'shop' || activeView === 'pdp'
+                  ? 'text-zinc-950 font-bold border-b-2 border-zinc-950'
+                  : 'hover:text-zinc-950'
+              }`}
+            >
+              Shop
+            </button>
+            <button
+              onClick={() => navigateTo('teamwear')}
+              className={`py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'teamwear'
+                  ? 'text-zinc-950 font-bold border-b-2 border-zinc-950'
+                  : 'hover:text-zinc-950'
+              }`}
+            >
+              Teamwear
+            </button>
+            <button
+              onClick={() => navigateTo('about')}
+              className={`py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'about'
+                  ? 'text-zinc-950 font-bold border-b-2 border-zinc-950'
+                  : 'hover:text-zinc-950'
+              }`}
+            >
+              About Us
+            </button>
+            <button
+              onClick={() => navigateTo('contact')}
+              className={`py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'contact'
+                  ? 'text-zinc-950 font-bold border-b-2 border-zinc-950'
+                  : 'hover:text-zinc-950'
+              }`}
+            >
+              Contact Us
+            </button>
+          </nav>
+
+          {/* Zone 3: Action Controls */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <button
+              onClick={() => setSearchOpen(!searchOpen)}
+              className="w-10 h-10 rounded-xl border border-zinc-200/90 hover:border-zinc-900 bg-zinc-50/70 hover:bg-white flex items-center justify-center text-zinc-800 hover:text-zinc-950 transition-all cursor-pointer"
+              aria-label="Search catalog"
+            >
+              <Search className="w-4 h-4 stroke-[2]" />
+            </button>
+
+            <button
+              onClick={() => navigateTo('wishlist')}
+              className={`relative h-10 px-3.5 rounded-xl border transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                activeView === 'wishlist'
+                  ? 'bg-zinc-950 text-white border-zinc-950 shadow-sm'
+                  : 'border-zinc-200/90 hover:border-zinc-900 bg-zinc-50/70 hover:bg-white text-zinc-800 hover:text-zinc-950'
+              }`}
+              aria-label="View wishlist"
+            >
+              <Heart
+                className={`w-4 h-4 stroke-[2] ${
+                  favourites.length > 0 ? 'fill-[#E11D48] text-[#E11D48]' : ''
+                }`}
+              />
+              <span className="text-xs font-bold hidden sm:inline">Wishlist</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono font-bold tabular-nums ${
+                  activeView === 'wishlist'
+                    ? 'bg-white/15 text-white'
+                    : 'bg-zinc-200/80 text-zinc-900'
+                }`}
+              >
+                {favourites.length}
+              </span>
+            </button>
+
+            <button
+              onClick={() => navigateTo('cart')}
+              className={`relative h-10 px-4 rounded-xl border transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                activeView === 'cart'
+                  ? 'bg-zinc-950 text-white border-zinc-950 shadow-sm'
+                  : 'bg-zinc-950 text-white border-zinc-950 hover:bg-zinc-800'
+              }`}
+              aria-label="View shopping cart"
+            >
+              <ShoppingBag className="w-4 h-4 stroke-[2]" />
+              <span className="text-xs font-bold hidden sm:inline">Bag</span>
+              <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-[11px] font-mono font-bold tabular-nums">
+                {totalCartItems}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="md:hidden w-10 h-10 rounded-xl border border-zinc-200 flex items-center justify-center text-zinc-900 hover:bg-zinc-100 cursor-pointer"
+              aria-label="Toggle navigation menu"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Expandable Search Bar */}
+        {searchOpen && (
+          <div className="border-t border-zinc-200 bg-white px-4 sm:px-8 py-3">
+            <div className="max-w-2xl mx-auto flex items-center gap-3">
+              <Search className="w-4 h-4 text-zinc-400 shrink-0" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (activeView !== 'shop') setActiveView('shop');
+                }}
+                placeholder="Search 280 GSM oversized tees, acid-wash t-shirts, gym shirts..."
+                className="w-full text-sm bg-transparent focus:outline-none text-zinc-900"
+                autoFocus
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="text-xs text-zinc-500 hover:text-zinc-900"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                onClick={() => setSearchOpen(false)}
+                className="p-1 text-zinc-500 hover:text-zinc-900"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Mobile Drawer Navigation */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-zinc-200 bg-white px-6 py-4 space-y-3">
+            <div className="flex flex-col space-y-2 text-base font-semibold">
+              <button
+                onClick={() => navigateTo('home')}
+                className="text-left py-2 border-b border-zinc-100"
+              >
+                Home
+              </button>
+              <button
+                onClick={() => {
+                  resetCatalogFilters();
+                  navigateTo('shop');
+                }}
+                className="text-left py-2 border-b border-zinc-100"
+              >
+                Shop T-Shirts & Catalog
+              </button>
+              <button
+                onClick={() => navigateTo('teamwear')}
+                className="text-left py-2 border-b border-zinc-100"
+              >
+                Teamwear & Event T-Shirts
+              </button>
+              <button
+                onClick={() => navigateTo('about')}
+                className="text-left py-2 border-b border-zinc-100"
+              >
+                About Us
+              </button>
+              <button
+                onClick={() => navigateTo('contact')}
+                className="text-left py-2 border-b border-zinc-100"
+              >
+                Contact Us
+              </button>
+              <button
+                onClick={() => navigateTo('wishlist')}
+                className="text-left py-2 border-b border-zinc-100 flex items-center justify-between"
+              >
+                <span>Wishlist</span>
+                <span className="font-mono text-xs font-bold text-[#E11D48]">
+                  {favourites.length} saved
+                </span>
+              </button>
+              <button
+                onClick={() => navigateTo('cart')}
+                className="text-left py-2 font-bold text-[#E11D48]"
+              >
+                Your Cart ({totalCartItems} items)
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Slim Announcement Banner (Matching all 5 pages of the PDF: "Event T-shirts Out now! see more") */}
+      <div className="bg-[#EFECE6] border-b border-zinc-200/80 py-2 px-4 text-center text-xs text-zinc-800">
+        <span>Event T-shirts Out now! </span>
+        <button
+          onClick={() =>
+            openShopWithFilter({
+              gender: 'Men',
+              division: 'Streetwear',
+              subcategory: 'Shirts',
+            })
+          }
+          className="font-bold underline hover:text-[#E11D48] transition-colors cursor-pointer"
+        >
+          see more
+        </button>
+      </div>
+
+      {/* ===================================================================== */}
+      {/* VIEW 1: HOME PAGE (Matches Page 1 of the PDF Wireframe)               */}
+      {/* ===================================================================== */}
+      {activeView === 'home' && (
+        <main className="flex-1">
+          {/* Hero Showcase Section with Interactive 3D T-Shirt Studio Stage */}
+          <section className="max-w-[1380px] mx-auto px-4 sm:px-8 pt-6 pb-12">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+              className="relative rounded-[32px] bg-[#0B0B0D] text-white overflow-hidden min-h-[480px] lg:min-h-[550px] grid grid-cols-1 lg:grid-cols-12 items-center gap-8 p-7 sm:p-12 lg:p-16 border border-zinc-800/80 shadow-[0_32px_70px_rgba(0,0,0,0.22)]"
+            >
+              {/* Clean 3D Studio Ambient Spotlight (No Grid Lines or Squares) */}
+              <div
+                className="absolute inset-0 opacity-60 pointer-events-none"
+                style={{
+                  background:
+                    'radial-gradient(circle at 75% 45%, rgba(63,63,70,0.65) 0%, rgba(24,24,27,0.4) 45%, rgba(9,9,11,0.95) 100%)',
+                }}
+              />
+
+              {/* Left Campaign Headline (7 cols) */}
+              <div className="relative z-10 lg:col-span-7 my-auto">
+                <motion.p
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.1, duration: 0.45 }}
+                  className="text-xs font-mono uppercase tracking-[0.25em] text-amber-400 mb-3"
+                >
+                  {heroBanner?.subtitle || 'NEW SEASON RELEASE · 280 GSM HEAVYWEIGHT TEES'}
+                </motion.p>
+                <motion.h1
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.16, duration: 0.5 }}
+                  className="text-3xl sm:text-5xl lg:text-[56px] font-extrabold tracking-tight leading-[1.05] text-white mb-5"
+                  style={{ textWrap: 'balance' }}
+                >
+                  {heroBanner?.title || 'Luxury Heavyweight Box-Fit T-Shirts Built To Stand Out.'}
+                </motion.h1>
+                <motion.p
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.22, duration: 0.5 }}
+                  className="text-sm sm:text-base text-zinc-300 max-w-lg leading-relaxed mb-8"
+                >
+                  {heroBanner?.body ||
+                    'Crafted from ultra-soft 100% combed ring-spun 280 GSM cotton with a structured drop-shoulder fit. Explore our interactive 3D showcase and switch colorways or flip 180° between front and back prints.'}
+                </motion.p>
+
+                {/* Exact Two Bottom-Left Hero Buttons from Page 1 of the PDF with Smooth 3D Motion */}
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.28, duration: 0.5 }}
+                  className="flex flex-wrap items-center gap-4"
+                >
+                  <motion.button
+                    whileHover={{ scale: 1.04, y: -2 }}
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => {
+                      openShopWithFilter({ subcategory: 'Shirts' });
+                    }}
+                    className="px-7 py-3.5 rounded-full bg-white text-zinc-950 font-bold text-sm hover:bg-zinc-100 transition-colors flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer shadow-[0_12px_28px_rgba(255,255,255,0.2)]"
+                  >
+                    <span>{heroBanner?.cta_label || 'Shop Now'}</span>
+                    <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                  </motion.button>
+
+                  <motion.a
+                    whileHover={{ scale: 1.03, y: -2 }}
+                    whileTap={{ scale: 0.97 }}
+                    href="#latest-drops"
+                    className="px-7 py-3.5 rounded-full border border-white/80 text-white font-semibold text-sm hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Explore Drops
+                  </motion.a>
+                </motion.div>
+              </div>
+
+              {/* Right-Side Hero Visual: banner image or 3D showcase */}
+              <div className="relative z-10 lg:col-span-5">
+                {heroBanner?.image_url ? (
+                  <div className="aspect-[4/5] w-full rounded-2xl overflow-hidden bg-[#F3F0EA] border border-white/10">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={heroBanner.image_url}
+                      alt={heroBanner.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ) : products.length > 0 ? (
+                  <Hero3DShowcase
+                    products={products.filter(
+                      (p) =>
+                        p.subcategory === 'Shirts' ||
+                        p.subcategory === 'GYM Shirt' ||
+                        Boolean(p.primaryColor)
+                    )}
+                    onInspectProduct={(prod) => openProductDetail(prod)}
+                  />
+                ) : (
+                  <div className="aspect-[4/5] w-full rounded-2xl bg-zinc-900/60 border border-white/10 flex items-center justify-center text-zinc-400 text-sm">
+                    {catalogLoading ? 'Loading showcase…' : 'No products yet'}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </section>
+
+          {/* Section 2: Latest Drops — copy/images from Laravel banners + products */}
+          <section
+            id="latest-drops"
+            className="max-w-[1380px] mx-auto px-4 sm:px-8 py-14 sm:py-16 border-t border-zinc-200/80"
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+              <div className="lg:col-span-3 bg-white rounded-2xl border border-zinc-200/90 p-6 sm:p-7 flex flex-col justify-between space-y-6 shadow-[0_8px_24px_rgba(15,15,20,0.03)]">
+                <div className="space-y-3">
+                  <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-500">
+                    01. LIMITED RELEASE
+                  </p>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
+                    {secondaryBanner?.title || 'Explore The Latest Drops'}
+                  </h2>
+                  <p className="text-xs font-mono text-zinc-700 font-semibold pt-1">
+                    {secondaryBanner?.subtitle || '280 GSM Signature Tee Series'}
+                  </p>
+                  <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                    {secondaryBanner?.body ||
+                      'Crafted in small-batch runs using high-density 280 GSM combed ring-spun cotton and thick 1.2-inch ribbed crew collars that never lose tension.'}
+                  </p>
+                  {secondaryBanner?.image_url && (
+                    <div className="rounded-xl overflow-hidden border border-zinc-100 aspect-[16/10] bg-[#F3F0EA]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={secondaryBanner.image_url}
+                        alt={secondaryBanner.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-4 border-t border-zinc-100">
+                  <button
+                    onClick={() => {
+                      if (secondaryBanner?.cta_url?.startsWith('http')) {
+                        window.location.href = secondaryBanner.cta_url;
+                        return;
+                      }
+                      openShopWithFilter({ subcategory: 'Shirts' });
+                    }}
+                    className="w-full py-3 px-6 rounded-xl bg-zinc-950 text-white text-xs font-bold hover:bg-zinc-800 transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>{secondaryBanner?.cta_label || 'Explore All Drops'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-6">
+                {latestDrops.map((drop, idx) => (
+                  <motion.div
+                    key={drop.id}
+                    initial={{ opacity: 0, y: 22 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{ delay: idx * 0.08, duration: 0.45 }}
+                    whileHover={{ y: -6 }}
+                    className="group flex flex-col bg-white rounded-2xl border border-zinc-200/90 hover:border-zinc-900 overflow-hidden shadow-[0_8px_24px_rgba(15,15,20,0.04)] hover:shadow-[0_24px_48px_rgba(15,15,20,0.12)] transition-all duration-300"
+                  >
+                    <div
+                      onClick={() => openProductDetail(drop.product)}
+                      className="aspect-[4/5] w-full bg-[#F3F0EA] overflow-hidden cursor-pointer relative border-b border-zinc-100"
+                    >
+                      <ProductMedia product={drop.product} view="front" />
+                    </div>
+
+                    <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
+                          <span className="uppercase tracking-wider">{drop.tag} EDITION</span>
+                          <span>{drop.product.brandName || 'HEYRAKI'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openProductDetail(drop.product)}
+                          className="text-left text-sm sm:text-base font-bold text-zinc-950 truncate w-full hover:text-[#E11D48]"
+                        >
+                          {drop.title}
+                        </button>
+                        <p className="text-xs text-zinc-500 line-clamp-2">{drop.description}</p>
+                      </div>
+
+                      <div className="pt-3 border-t border-zinc-100 flex items-center justify-between text-xs">
+                        <span className="font-mono text-[11px] text-zinc-500">{drop.subtitle}</span>
+                        <button
+                          onClick={() =>
+                            openShopWithFilter({
+                              dropId: drop.product.dropId || drop.id,
+                            })
+                          }
+                          className="font-bold text-zinc-950 group-hover:text-[#E11D48] flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <span>Shop Drop</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Section 3: Professional Clean & Modern Featured T-Shirt Collection */}
+          <section className="max-w-[1380px] mx-auto px-4 sm:px-8 py-16 sm:py-20 border-t border-zinc-200/80">
+            {/* Editorial Header & Interactive Segmented Filter Bar */}
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 mb-10 border-b border-zinc-200/80">
+              <div className="space-y-2 max-w-xl">
+                <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-500">
+                  02. CURATED T-SHIRT ARCHIVE · COLOMBO STUDIO
+                </p>
+                <h2
+                  className="text-2xl sm:text-4xl font-extrabold tracking-tight text-zinc-950"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Signature Heavyweight & Kinetic Tees
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                  Precision-cut from 280 GSM combed single-jersey cotton and breathable 175 GSM AeroMesh. Hover any garment to inspect in 3D or flip 180° between front and back prints.
+                </p>
+              </div>
+
+              {/* Clean Segmented Filter Tabs + View All CTA */}
+              <div className="flex flex-wrap items-center justify-between lg:justify-end gap-4">
+                <div
+                  role="tablist"
+                  aria-label="Filter featured T-shirts"
+                  className="inline-flex items-center gap-1 p-1 bg-[#EFECE6] border border-zinc-200/90 rounded-xl"
+                >
+                  {(
+                    [
+                      { id: 'ALL', label: 'All Tees' },
+                      { id: 'STREET', label: '280 GSM Street' },
+                      { id: 'ACTIVE', label: 'AeroGrid Gym' },
+                      { id: 'LIMITED', label: 'Limited Drop' },
+                    ] as const
+                  ).map((tab) => {
+                    const active = homeTeeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setHomeTeeTab(tab.id)}
+                        className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? 'bg-zinc-950 text-white shadow-xs'
+                            : 'text-zinc-600 hover:text-zinc-950'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  onClick={() => openShopWithFilter({ subcategory: 'Shirts' })}
+                  className="px-5 py-2.5 rounded-xl border border-zinc-300 bg-white hover:border-zinc-950 text-xs font-bold text-zinc-950 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Full Catalog</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Clean Modern 4-Column Architectural Product Grid */}
+            <AnimatePresence mode="popLayout">
+              <motion.div
+                layout
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-7"
+              >
+                {products.filter((p) => {
+                  const isTee = p.subcategory === 'Shirts' || p.subcategory === 'GYM Shirt';
+                  if (!isTee) return false;
+                  if (homeTeeTab === 'ALL') return true;
+                  return p.tag === homeTeeTab;
+                })
+                  .slice(0, 8)
+                  .map((product, idx) => {
+                    const isFav = favourites.includes(product.id);
+                    const defaultQuickSize: SizeOption = product.availableSizes.includes('L')
+                      ? 'L'
+                      : product.availableSizes[0] || 'M';
+
+                    return (
+                      <motion.article
+                        layout
+                        key={product.id}
+                        initial={{ opacity: 0, y: 18 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.96 }}
+                        transition={{
+                          delay: idx * 0.04,
+                          duration: 0.35,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                        whileHover={{ y: -6 }}
+                        className="group flex flex-col bg-white rounded-2xl border border-zinc-200/90 hover:border-zinc-900 overflow-hidden shadow-[0_8px_24px_rgba(15,15,20,0.04)] hover:shadow-[0_24px_48px_rgba(15,15,20,0.12)] transition-all duration-300"
+                      >
+                        {/* Top product media viewport */}
+                        <div
+                          onClick={() => openProductDetail(product)}
+                          className="aspect-[4/5] w-full bg-[#F3F0EA] overflow-hidden relative cursor-pointer border-b border-zinc-100"
+                        >
+                          <ProductMedia product={product} view="front" />
+
+                          {/* Floating Quick-Action Dock on Hover */}
+                          <div className="absolute inset-x-3 bottom-3 z-20 translate-y-3 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-200 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAddToCart(product, defaultQuickSize);
+                              }}
+                              className="flex-1 py-2.5 px-3.5 rounded-xl bg-zinc-950/95 hover:bg-zinc-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <ShoppingBag className="w-3.5 h-3.5" />
+                              <span>Quick Add ({defaultQuickSize})</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFavourite(product.id);
+                              }}
+                              aria-label="Save to favourites"
+                              className="w-9 h-9 rounded-xl bg-white/95 hover:bg-white text-zinc-900 border border-zinc-200 flex items-center justify-center shadow-lg cursor-pointer shrink-0"
+                            >
+                              <Heart
+                                className={`w-4 h-4 ${
+                                  isFav ? 'fill-[#E11D48] text-[#E11D48]' : 'text-zinc-800'
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Clean Architectural Card Footer */}
+                        <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
+                          <div className="space-y-1">
+                            {/* Unboxed Metadata Row */}
+                            <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
+                              <span className="uppercase tracking-wider">
+                                {product.tag} · {product.gsm}
+                              </span>
+                              <span>{product.fit}</span>
+                            </div>
+
+                            {/* Product Title */}
+                            <button
+                              type="button"
+                              onClick={() => openProductDetail(product)}
+                              className="text-left text-sm sm:text-[15px] font-bold text-zinc-950 group-hover:text-[#E11D48] transition-colors line-clamp-1 cursor-pointer"
+                            >
+                              {product.name}
+                            </button>
+
+                            <p className="text-xs text-zinc-500">
+                              {product.colorName} · Sizes {product.availableSizes[0]}–
+                              {product.availableSizes[product.availableSizes.length - 1]}
+                            </p>
+                          </div>
+
+                          {/* Price & Inspect Link Row */}
+                          <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2">
+                            <span className="text-sm sm:text-base font-extrabold font-mono tabular-nums text-zinc-950">
+                              {formatLKR(product.price)}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => openProductDetail(product)}
+                              className="text-xs font-bold text-zinc-700 hover:text-zinc-950 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <span>Inspect 3D</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </motion.article>
+                    );
+                  })}
+              </motion.div>
+            </AnimatePresence>
+          </section>
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 2: SHOP / MOBILE-RESPONSIVE PRODUCT CATALOG (Matches Page 2 PDF) */}
+      {/* ===================================================================== */}
+      {activeView === 'shop' && (
+        <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-8">
+          {/* Interactive Breadcrumb Bar (Matches Page 2: Back | Men | Streetwear | Shirts) */}
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-zinc-200">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-3 text-xs sm:text-sm">
+              <button
+                onClick={() => navigateTo(previousView === 'shop' ? 'home' : previousView)}
+                className="font-bold underline text-zinc-950 hover:text-[#E11D48] cursor-pointer"
+              >
+                Back
+              </button>
+              <span className="text-zinc-400">·</span>
+              <button
+                onClick={() => {
+                  setSelectedDivision('All');
+                  setSelectedSubcategory('All');
+                }}
+                className={`font-semibold underline cursor-pointer ${
+                  selectedGender !== 'All' ? 'text-zinc-950' : 'text-zinc-600'
+                }`}
+              >
+                {selectedGender === 'All' ? 'All Genders' : selectedGender}
+              </button>
+              {selectedDivision !== 'All' && (
+                <>
+                  <span className="text-zinc-400">·</span>
+                  <button
+                    onClick={() => setSelectedSubcategory('All')}
+                    className="font-semibold underline text-zinc-950 cursor-pointer"
+                  >
+                    {selectedDivision}
+                  </button>
+                </>
+              )}
+              {selectedSubcategory !== 'All' && (
+                <>
+                  <span className="text-zinc-400">·</span>
+                  <span className="text-zinc-700 font-medium">{selectedSubcategory}</span>
+                </>
+              )}
+              {selectedSeriesId !== 'All' && (
+                <>
+                  <span className="text-zinc-400">·</span>
+                  <span className="text-zinc-900 font-bold">
+                    {TEE_FIT_SERIES.find((s) => s.id === selectedSeriesId)?.seriesName}
+                  </span>
+                </>
+              )}
+            </nav>
+
+            {/* Right Controls: Mobile Filter Button, Sort Selector, Active Count */}
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setMobileFilterOpen(true)}
+                className="lg:hidden px-3.5 py-2 text-xs font-bold rounded-xl border border-zinc-200 bg-white hover:border-zinc-900 flex items-center gap-2 shadow-2xs cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Categories & Filters</span>
+              </button>
+
+              <span className="text-xs text-zinc-500 font-mono hidden sm:inline">
+                {filteredProducts.length} Products
+              </span>
+
+              <select
+                value={sortBy}
+                onChange={(e) =>
+                  setSortBy(e.target.value as 'featured' | 'price-asc' | 'price-desc')
+                }
+                className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-white border border-zinc-200/90 text-zinc-900 shadow-2xs focus:outline-none focus:border-zinc-900 cursor-pointer"
+                aria-label="Sort products"
+              >
+                <option value="featured">Sort: Featured Drops</option>
+                <option value="price-asc">Price: Low to High (Rs.)</option>
+                <option value="price-desc">Price: High to Low (Rs.)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-8">
+            {/* Left Sidebar Taxonomy (Modern Architectural Filter Panel) */}
+            <aside className="hidden lg:block lg:col-span-2">
+              <div className="bg-white rounded-2xl border border-zinc-200/90 p-5 shadow-[0_8px_24px_rgba(15,15,20,0.03)] sticky top-24">
+                <button
+                  onClick={resetCatalogFilters}
+                  className={`text-xs font-bold uppercase tracking-wider mb-4 block cursor-pointer ${
+                    selectedGender === 'All' &&
+                    selectedDivision === 'All' &&
+                    selectedSubcategory === 'All' &&
+                    selectedSeriesId === 'All'
+                      ? 'text-[#E11D48] underline'
+                      : 'text-zinc-900 hover:underline'
+                  }`}
+                >
+                  All Collections ({products.length})
+                </button>
+
+                {sidebarTaxonomy.map((group) => (
+                  <div key={group.gender} className="mb-7">
+                    <button
+                      onClick={() => {
+                        setSelectedGender(group.gender);
+                        setSelectedDivision('All');
+                        setSelectedSubcategory('All');
+                        setSelectedSeriesId('All');
+                        setSelectedDropId('All');
+                      }}
+                      className={`text-sm font-extrabold mb-2.5 block cursor-pointer ${
+                        selectedGender === group.gender
+                          ? 'text-zinc-950 underline'
+                          : 'text-zinc-900 hover:text-zinc-950'
+                      }`}
+                    >
+                      {group.gender}
+                    </button>
+
+                    <div className="space-y-4 pl-2 border-l border-zinc-200">
+                      {group.divisions.map((div) => (
+                        <div key={`${group.gender}-${div.name}`}>
+                          <button
+                            onClick={() => {
+                              setSelectedGender(group.gender);
+                              setSelectedDivision(div.name);
+                              setSelectedSubcategory('All');
+                              setSelectedSeriesId('All');
+                              setSelectedDropId('All');
+                            }}
+                            className={`text-xs font-bold mb-2 block cursor-pointer ${
+                              selectedGender === group.gender &&
+                              selectedDivision === div.name &&
+                              selectedSubcategory === 'All'
+                                ? 'text-zinc-950 underline'
+                                : 'text-zinc-800 hover:text-zinc-950'
+                            }`}
+                          >
+                            {div.name}
+                          </button>
+
+                          <ul className="space-y-1.5 pl-2">
+                            {div.subcategories.map((sub) => {
+                              const isActive =
+                                selectedGender === group.gender &&
+                                selectedDivision === div.name &&
+                                selectedSubcategory === sub;
+                              return (
+                                <li key={`${group.gender}-${div.name}-${sub}`}>
+                                  <button
+                                    onClick={() => {
+                                      setSelectedGender(group.gender);
+                                      setSelectedDivision(div.name);
+                                      setSelectedSubcategory(sub);
+                                      setSelectedSeriesId('All');
+                                      setSelectedDropId('All');
+                                    }}
+                                    className={`text-xs transition-colors cursor-pointer ${
+                                      isActive
+                                        ? 'font-bold text-zinc-950 underline'
+                                        : 'text-zinc-600 hover:text-zinc-950'
+                                    }`}
+                                  >
+                                    {sub}
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                {/* T-Shirt Fit & GSM Series Quick Filter in Sidebar */}
+                <div className="pt-4 border-t border-zinc-200">
+                  <p className="text-xs font-extrabold text-zinc-950 mb-2.5">
+                    T-Shirt Series & Fit
+                  </p>
+                  <ul className="space-y-1.5 pl-2 border-l border-zinc-200">
+                    {TEE_FIT_SERIES.map((series) => (
+                      <li key={series.id}>
+                        <button
+                          onClick={() =>
+                            openShopWithFilter({
+                              seriesId: series.id,
+                            })
+                          }
+                          className={`text-xs text-left transition-colors cursor-pointer ${
+                            selectedSeriesId === series.id
+                              ? 'font-bold text-zinc-950 underline'
+                              : 'text-zinc-600 hover:text-zinc-950'
+                          }`}
+                        >
+                          {series.seriesName}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Size Filter */}
+                <div className="pt-5 mt-5 border-t border-zinc-200">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-zinc-900">Filter by Size</span>
+                    {selectedSizeFilter !== 'All' && (
+                      <button
+                        onClick={() => setSelectedSizeFilter('All')}
+                        className="text-[11px] text-zinc-500 underline"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {ALL_SIZES.map((sz) => (
+                      <button
+                        key={sz}
+                        onClick={() =>
+                          setSelectedSizeFilter(selectedSizeFilter === sz ? 'All' : sz)
+                        }
+                        className={`py-1.5 text-xs font-mono rounded-lg border transition-colors cursor-pointer ${
+                          selectedSizeFilter === sz
+                            ? 'bg-zinc-950 text-white border-zinc-950 font-bold'
+                            : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-900'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </aside>
+
+            {/* Mobile Slide-Over Category & Filter Drawer */}
+            {mobileFilterOpen && (
+              <div className="fixed inset-0 z-50 lg:hidden flex">
+                <div
+                  className="fixed inset-0 bg-black/60"
+                  onClick={() => setMobileFilterOpen(false)}
+                />
+                <div className="relative w-80 max-w-[85vw] bg-white h-full overflow-y-auto p-6 z-10 space-y-6">
+                  <div className="flex items-center justify-between pb-4 border-b border-zinc-200">
+                    <span className="font-extrabold text-base">Catalog Categories</span>
+                    <button
+                      onClick={() => setMobileFilterOpen(false)}
+                      className="p-1 text-zinc-600"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      resetCatalogFilters();
+                      setMobileFilterOpen(false);
+                    }}
+                    className="w-full py-2 px-3 bg-zinc-100 text-xs font-bold text-left"
+                  >
+                    Show All Products ({products.length})
+                  </button>
+
+                  {sidebarTaxonomy.map((group) => (
+                    <div key={group.gender} className="space-y-3">
+                      <p className="font-extrabold text-sm text-zinc-950">{group.gender}</p>
+                      {group.divisions.map((div) => (
+                        <div key={div.name} className="pl-3 space-y-1.5">
+                          <p className="text-xs font-bold text-zinc-800">{div.name}</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {div.subcategories.map((sub) => (
+                              <button
+                                key={sub}
+                                onClick={() => {
+                                  setSelectedGender(group.gender);
+                                  setSelectedDivision(div.name);
+                                  setSelectedSubcategory(sub);
+                                  setSelectedSeriesId('All');
+                                  setSelectedDropId('All');
+                                  setMobileFilterOpen(false);
+                                }}
+                                className={`px-2.5 py-1 text-xs border ${
+                                  selectedGender === group.gender &&
+                                  selectedDivision === div.name &&
+                                  selectedSubcategory === sub
+                                    ? 'bg-zinc-950 text-white border-zinc-950'
+                                    : 'bg-white text-zinc-700 border-zinc-300'
+                                }`}
+                              >
+                                {sub}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Right 4-Column Modern Product Grid */}
+            <div className="lg:col-span-10">
+              {filteredProducts.length === 0 ? (
+                <div className="rounded-2xl border border-zinc-200 bg-white p-12 text-center space-y-4 shadow-xs">
+                  <p className="text-base font-bold text-zinc-900">
+                    No garments match the current filter combination.
+                  </p>
+                  <p className="text-xs text-zinc-600">
+                    Try clearing one of your active category or size filters to see all available items.
+                  </p>
+                  <button
+                    onClick={resetCatalogFilters}
+                    className="px-6 py-2.5 bg-zinc-950 text-white text-xs font-bold rounded-xl cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                </div>
+              ) : (
+                <AnimatePresence mode="popLayout">
+                  <motion.div
+                    layout
+                    className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6"
+                  >
+                    {filteredProducts.map((product, idx) => {
+                      const isFav = favourites.includes(product.id);
+                      const defaultQuickSize: SizeOption = product.availableSizes.includes('L')
+                        ? 'L'
+                        : product.availableSizes[0] || 'M';
+
+                      return (
+                        <motion.article
+                          layout
+                          key={product.id}
+                          initial={{ opacity: 0, scale: 0.95, y: 16 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.95 }}
+                          transition={{
+                            duration: 0.35,
+                            delay: Math.min(idx * 0.03, 0.25),
+                            ease: [0.16, 1, 0.3, 1],
+                          }}
+                          whileHover={{ y: -6 }}
+                          className="group flex flex-col bg-white rounded-2xl border border-zinc-200/90 hover:border-zinc-900 overflow-hidden shadow-[0_8px_24px_rgba(15,15,20,0.04)] hover:shadow-[0_24px_48px_rgba(15,15,20,0.12)] transition-all duration-300"
+                        >
+                          {/* Product media container */}
+                          <div
+                            onClick={() => openProductDetail(product)}
+                            className="aspect-[4/5] w-full bg-[#F3F0EA] overflow-hidden relative cursor-pointer border-b border-zinc-100"
+                          >
+                            <ProductMedia product={product} view="front" />
+
+                            {/* Floating Quick-Add Action Dock */}
+                            <div className="absolute inset-x-3 bottom-3 z-20 translate-y-3 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-200 flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAddToCart(product, defaultQuickSize);
+                                }}
+                                className="flex-1 py-2.5 px-3.5 rounded-xl bg-zinc-950/95 hover:bg-zinc-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <ShoppingBag className="w-3.5 h-3.5" />
+                                <span>Quick Add ({defaultQuickSize})</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleFavourite(product.id);
+                                }}
+                                aria-label="Save to favourites"
+                                className="w-9 h-9 rounded-xl bg-white/95 hover:bg-white text-zinc-900 border border-zinc-200 flex items-center justify-center shadow-lg cursor-pointer shrink-0"
+                              >
+                                <Heart
+                                  className={`w-4 h-4 ${
+                                    isFav ? 'fill-[#E11D48] text-[#E11D48]' : 'text-zinc-800'
+                                  }`}
+                                />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Card Details */}
+                          <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
+                                <span className="uppercase tracking-wider">
+                                  {product.tag} · {product.gsm}
+                                </span>
+                                <span>{product.subcategory}</span>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => openProductDetail(product)}
+                                className="text-left text-sm font-bold text-zinc-950 group-hover:text-[#E11D48] transition-colors line-clamp-1 cursor-pointer"
+                              >
+                                {product.name}
+                              </button>
+
+                              <p className="text-xs text-zinc-500">
+                                {product.colorName} · {product.fit}
+                              </p>
+                            </div>
+
+                            <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2">
+                              <span className="text-sm font-extrabold font-mono tabular-nums text-zinc-950">
+                                {formatLKR(product.price)}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => openProductDetail(product)}
+                                className="text-xs font-bold text-zinc-700 hover:text-zinc-950 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <span>Inspect 3D</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </motion.article>
+                      );
+                    })}
+                  </motion.div>
+                </AnimatePresence>
+              )}
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 3: PRODUCT DETAIL PAGE (PDP) (Matches Page 3 of the PDF)         */}
+      {/* ===================================================================== */}
+      {activeView === 'pdp' && selectedProduct && (
+        <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-8">
+          {/* Breadcrumb Bar (Matches Page 3: Back | Men | Streetwear | Shirts | Product Name) */}
+          <nav
+            aria-label="Breadcrumb"
+            className="flex flex-wrap items-center gap-3 text-xs sm:text-sm pb-6"
+          >
+            <button
+              onClick={() => navigateTo('shop')}
+              className="font-bold underline text-zinc-950 hover:text-[#E11D48] cursor-pointer"
+            >
+              Back
+            </button>
+            <span className="text-zinc-400">·</span>
+            <button
+              onClick={() =>
+                openShopWithFilter({
+                  gender: selectedProduct.gender,
+                })
+              }
+              className="font-semibold underline text-zinc-950 cursor-pointer"
+            >
+              {selectedProduct.gender}
+            </button>
+            <span className="text-zinc-400">·</span>
+            <button
+              onClick={() =>
+                openShopWithFilter({
+                  gender: selectedProduct.gender,
+                  division: selectedProduct.division,
+                })
+              }
+              className="font-semibold underline text-zinc-950 cursor-pointer"
+            >
+              {selectedProduct.division}
+            </button>
+            <span className="text-zinc-400">·</span>
+            <button
+              onClick={() =>
+                openShopWithFilter({
+                  gender: selectedProduct.gender,
+                  division: selectedProduct.division,
+                  subcategory: selectedProduct.subcategory,
+                })
+              }
+              className="font-semibold underline text-zinc-950 cursor-pointer"
+            >
+              {selectedProduct.subcategory}
+            </button>
+            <span className="text-zinc-400">·</span>
+            <span className="text-zinc-600 truncate max-w-[260px]">
+              {selectedProduct.name}
+            </span>
+          </nav>
+
+          {/* Top Contiguous Purchase Module (Modern 3D Dual Studio Frame Left + Details Card Right) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            {/* Left 7 Columns: Dual Side-by-Side Split Frame + 3 Thumbnails Below */}
+            <div className="lg:col-span-7">
+              <div className="grid grid-cols-1 sm:grid-cols-2 rounded-2xl border border-zinc-200/90 bg-white overflow-hidden shadow-[0_12px_32px_rgba(15,15,20,0.05)]">
+                {/* Left Pane of Dual Frame */}
+                <div className="aspect-[3/4] border-b sm:border-b-0 sm:border-r border-zinc-200/80">
+                  <ProductMedia
+                    product={selectedProduct}
+                    view={pdpGalleryIndex === 0 ? 'front' : pdpGalleryIndex === 1 ? 'back' : 'detail'}
+                  />
+                </div>
+                {/* Right Pane of Dual Frame */}
+                <div className="aspect-[3/4]">
+                  <ProductMedia
+                    product={selectedProduct}
+                    view={pdpGalleryIndex === 0 ? 'back' : pdpGalleryIndex === 1 ? 'detail' : 'front'}
+                  />
+                </div>
+              </div>
+
+              {/* 3 Square Angle Thumbnails Below Main Dual Frame */}
+              <div className="grid grid-cols-3 sm:w-3/5 gap-4 mt-4">
+                {(['front', 'back', 'detail'] as const).map((angle, idx) => (
+                  <button
+                    key={angle}
+                    onClick={() => setPdpGalleryIndex(idx as 0 | 1 | 2)}
+                    className={`aspect-square bg-[#F3F0EA] rounded-xl overflow-hidden border transition-all cursor-pointer ${
+                      pdpGalleryIndex === idx
+                        ? 'border-zinc-950 ring-2 ring-zinc-950/15 shadow-sm'
+                        : 'border-zinc-200/90 opacity-75 hover:opacity-100 hover:border-zinc-400'
+                    }`}
+                  >
+                    <ProductMedia product={selectedProduct} view={angle} showSpecTag={false} />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Right 5 Columns: Product Info, Sizes, Add to Cart, Favourite, Fabric & Store Availability */}
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-zinc-200/90 p-6 sm:p-8 shadow-[0_12px_32px_rgba(15,15,20,0.04)] space-y-6">
+              <div>
+                <p className="text-xs font-mono uppercase tracking-widest text-zinc-500 mb-1.5">
+                  {selectedProduct.tag} · {selectedProduct.colorName} · {selectedProduct.fit}
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
+                  {selectedProduct.name}
+                </h1>
+                <p className="mt-3 text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                  {selectedProduct.description}
+                </p>
+              </div>
+
+              <div className="pt-1">
+                <p className="text-2xl font-extrabold font-mono tabular-nums text-zinc-950">
+                  {formatLKR(selectedProduct.price)}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  Or 3 interest-free installments of {formatLKR(selectedProduct.price / 3)} · Free Islandwide Delivery
+                </p>
+              </div>
+
+              {/* Sizes & Size Guide Trigger */}
+              <div className="space-y-3 pt-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-900">
+                    Select Size
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSizeGuideOpen(true)}
+                    className="text-xs font-bold text-zinc-900 underline hover:text-[#E11D48] cursor-pointer"
+                  >
+                    Size Guide
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-5 gap-2">
+                  {ALL_SIZES.map((sz) => {
+                    const isAvailable = selectedProduct.availableSizes.includes(sz);
+                    const isSelected = selectedSize === sz;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        disabled={!isAvailable}
+                        onClick={() => setSelectedSize(sz)}
+                        className={`py-2.5 text-xs font-mono rounded-xl transition-all ${
+                          !isAvailable
+                            ? 'text-zinc-300 bg-zinc-100 cursor-not-allowed line-through'
+                            : isSelected
+                            ? 'bg-zinc-950 text-white font-extrabold shadow-sm cursor-pointer'
+                            : 'bg-zinc-50 border border-zinc-200/90 text-zinc-900 hover:border-zinc-950 font-semibold cursor-pointer'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Primary CTA Stack: Add to cart + Favourite */}
+              <div className="space-y-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleAddToCart(selectedProduct, selectedSize)}
+                  className="w-full py-3.5 px-6 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-sm transition-colors shadow-sm cursor-pointer"
+                >
+                  Add to cart
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleFavourite(selectedProduct.id)}
+                  className="w-full py-3.5 px-6 rounded-xl border border-zinc-200/90 bg-zinc-50 hover:bg-zinc-100 hover:border-zinc-900 text-zinc-950 font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Heart
+                    className={`w-4 h-4 ${
+                      favourites.includes(selectedProduct.id)
+                        ? 'fill-[#E11D48] text-[#E11D48]'
+                        : 'text-zinc-900'
+                    }`}
+                  />
+                  <span>
+                    {favourites.includes(selectedProduct.id) ? 'Saved in Favourites' : 'Favourite'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Fabric Details Section */}
+              <div className="pt-4 border-t border-zinc-100 space-y-1.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-950">
+                  Fabric & Engineering
+                </h3>
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  {selectedProduct.fabricDetails}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Section: "Complete The Look" */}
+          <section className="mt-16 pt-12 border-t border-zinc-200/80">
+            <h2 className="text-2xl font-extrabold tracking-tight text-zinc-950 mb-6">
+              Complete The Look
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-4xl">
+              {completeTheLookProducts.map((item) => (
+                <div
+                  key={item.id}
+                  onClick={() => openProductDetail(item)}
+                  className="group flex flex-col bg-white rounded-2xl border border-zinc-200/90 hover:border-zinc-900 overflow-hidden shadow-[0_8px_24px_rgba(15,15,20,0.04)] hover:shadow-[0_20px_40px_rgba(15,15,20,0.1)] transition-all duration-300 cursor-pointer"
+                >
+                  <div className="aspect-[4/5] w-full bg-[#F3F0EA] overflow-hidden border-b border-zinc-100">
+                    <ProductMedia product={item} view="front" />
+                  </div>
+                  <div className="p-4 space-y-1">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-xs font-extrabold font-mono tabular-nums text-zinc-950">
+                        {formatLKR(item.price)}
+                      </span>
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">
+                        {item.tag} · {item.gsm}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-zinc-900 group-hover:text-[#E11D48] transition-colors truncate">
+                      {item.name}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Section: "You May Also Like" with < > Carousel Arrows */}
+          <section className="mt-16 pt-12 border-t border-zinc-200/80">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-2xl font-extrabold tracking-tight text-zinc-950">
+                You May Also Like
+              </h2>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRecommendCarouselOffset((prev) =>
+                      youMayAlsoLikeProducts.length === 0
+                        ? 0
+                        : prev === 0
+                          ? youMayAlsoLikeProducts.length - 1
+                          : prev - 1
+                    )
+                  }
+                  className="w-10 h-10 rounded-xl bg-white border border-zinc-200/90 hover:border-zinc-950 flex items-center justify-center text-zinc-700 hover:text-zinc-950 shadow-2xs transition-colors cursor-pointer"
+                  aria-label="Previous recommendations"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRecommendCarouselOffset((prev) =>
+                      youMayAlsoLikeProducts.length === 0
+                        ? 0
+                        : (prev + 1) % youMayAlsoLikeProducts.length
+                    )
+                  }
+                  className="w-10 h-10 rounded-xl bg-zinc-950 border border-zinc-950 flex items-center justify-center text-white hover:bg-zinc-800 shadow-2xs transition-colors cursor-pointer"
+                  aria-label="Next recommendations"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {visibleRecommended.map((item, idx) => (
+                <div
+                  key={`${item.id}-${idx}`}
+                  onClick={() => openProductDetail(item)}
+                  className="group flex flex-col bg-white rounded-2xl border border-zinc-200/90 hover:border-zinc-900 overflow-hidden shadow-[0_8px_24px_rgba(15,15,20,0.04)] hover:shadow-[0_20px_40px_rgba(15,15,20,0.1)] transition-all duration-300 cursor-pointer"
+                >
+                  <div className="aspect-[4/5] w-full bg-[#F3F0EA] overflow-hidden border-b border-zinc-100">
+                    <ProductMedia product={item} view="front" />
+                  </div>
+                  <div className="p-4 space-y-1">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-xs font-extrabold font-mono tabular-nums text-zinc-950">
+                        {formatLKR(item.price)}
+                      </span>
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">
+                        {item.tag} · {item.gsm}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-zinc-900 group-hover:text-[#E11D48] transition-colors truncate">
+                      {item.name}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 5: YOUR CART & COD CHECKOUT                                      */}
+      {/* ===================================================================== */}
+      {activeView === 'cart' && (
+        <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-10">
+          <h1 className="text-xl sm:text-2xl font-bold text-zinc-950 mb-8">Your Cart</h1>
+
+          {/* Post-Order Completed Receipt Banner */}
+          {completedReceipt && (
+            <div className="mb-10 border border-emerald-300 bg-emerald-50/90 p-6 sm:p-8 rounded-2xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-emerald-200 pb-4">
+                <div className="flex items-center gap-3">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-700 shrink-0" />
+                  <div>
+                    <p className="text-xs font-mono uppercase tracking-wider text-emerald-800">
+                      ORDER PLACED · CASH ON DELIVERY
+                    </p>
+                    <h2 className="text-lg sm:text-xl font-extrabold text-zinc-950">
+                      Order #{completedReceipt.orderId} Confirmed — Preparing Shipment
+                    </h2>
+                  </div>
+                </div>
+                <span className="font-mono text-sm font-bold text-emerald-950">
+                  {completedReceipt.orderId}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                <div>
+                  <p className="text-zinc-500 font-semibold">Customer & Delivery</p>
+                  <p className="font-bold text-zinc-900 mt-0.5">
+                    {completedReceipt.customer.firstName} {completedReceipt.customer.lastName}
+                  </p>
+                  <p className="text-zinc-700">{completedReceipt.customer.address}</p>
+                  <p className="text-zinc-700">
+                    {completedReceipt.customer.city} · {completedReceipt.customer.phone}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-zinc-500 font-semibold">Payment Details</p>
+                  <p className="font-mono text-zinc-700 mt-0.5">
+                    Method: {completedReceipt.paymentMethod}
+                  </p>
+                  <p className="text-zinc-600 mt-0.5">
+                    Pay when your order arrives
+                  </p>
+                </div>
+                <div className="sm:text-right">
+                  <p className="text-zinc-500 font-semibold">Order Total</p>
+                  <p className="text-xl font-extrabold font-mono tabular-nums text-zinc-950 mt-0.5">
+                    {formatLKR(completedReceipt.amount)}
+                  </p>
+                  <p className="text-zinc-600">{completedReceipt.paidAt}</p>
+                </div>
+              </div>
+
+              <div className="pt-2 flex flex-wrap items-center gap-3">
+                <button
+                  onClick={() => {
+                    setCompletedReceipt(null);
+                    navigateTo('shop');
+                  }}
+                  className="px-6 py-2.5 bg-zinc-950 text-white text-xs font-bold rounded-xl cursor-pointer"
+                >
+                  Continue Shopping
+                </button>
+              </div>
+            </div>
+          )}
+
+          {cart.length === 0 ? (
+            <div className="rounded-2xl border border-zinc-200/90 bg-white p-12 text-center max-w-xl shadow-[0_8px_24px_rgba(15,15,20,0.04)]">
+              <ShoppingBag className="w-10 h-10 mx-auto text-zinc-400 mb-3" />
+              <p className="text-base font-bold text-zinc-950">Your shopping bag is empty</p>
+              <p className="text-xs text-zinc-600 mt-1 mb-6">
+                Explore our latest 280 GSM heavyweight box-fit tees, acid-wash drops, or kinetic activewear t-shirts.
+              </p>
+              <button
+                onClick={() => navigateTo('shop')}
+                className="px-7 py-3 bg-zinc-950 text-white text-xs font-bold rounded-xl cursor-pointer"
+              >
+                Explore Product Catalog
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+              {/* Left 7 Columns: Modern Horizontal Cart Item Cards */}
+              <div className="lg:col-span-7 space-y-5">
+                {cart.map((item) => (
+                  <div
+                    key={`${item.product.id}-${item.size}`}
+                    className="relative rounded-2xl border border-zinc-200/90 bg-white p-5 sm:p-6 flex flex-col sm:flex-row gap-6 items-start shadow-[0_8px_24px_rgba(15,15,20,0.03)] hover:border-zinc-300 transition-colors"
+                  >
+                    {/* Delete Trash Button at Top-Right */}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFromCart(item.product.id, item.size)}
+                      className="absolute top-4 right-4 p-2 rounded-lg text-zinc-500 hover:text-[#E11D48] hover:bg-zinc-100 transition-colors cursor-pointer"
+                      aria-label={`Remove ${item.product.name} from cart`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+
+                    {/* Framed Product Thumbnail on Left */}
+                    <div
+                      onClick={() => openProductDetail(item.product)}
+                      className="w-32 sm:w-36 aspect-[4/5] rounded-xl border border-zinc-200/80 bg-[#F3F0EA] shrink-0 cursor-pointer overflow-hidden"
+                    >
+                      <ProductMedia product={item.product} view="front" showSpecTag={false} />
+                    </div>
+
+                    {/* Product Details & Quantity Selector */}
+                    <div className="flex-1 pr-8 space-y-2.5">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                        {item.product.tag} · {item.product.gsm}
+                      </div>
+
+                      <button
+                        onClick={() => openProductDetail(item.product)}
+                        className="text-left text-base font-bold text-zinc-950 hover:text-[#E11D48] transition-colors cursor-pointer"
+                      >
+                        {item.product.name}
+                      </button>
+
+                      <p className="text-xs text-zinc-600 leading-relaxed line-clamp-2 max-w-md">
+                        {item.product.description}
+                      </p>
+
+                      <div className="pt-1 flex flex-wrap items-center gap-3 text-xs font-semibold text-zinc-900">
+                        <span>Size: {item.size}</span>
+                        <span className="text-zinc-300">·</span>
+                        <span className="font-mono tabular-nums">
+                          {formatLKR(item.product.price)} each
+                        </span>
+                      </div>
+
+                      {/* Quantity Dropdown */}
+                      <div className="pt-2 flex items-center gap-4">
+                        <select
+                          value={item.quantity}
+                          onChange={(e) =>
+                            handleUpdateQuantity(
+                              item.product.id,
+                              item.size,
+                              Number(e.target.value)
+                            )
+                          }
+                          aria-label="Select item quantity"
+                          className="w-20 px-3 py-1.5 text-xs font-mono font-bold rounded-xl border border-zinc-200/90 bg-zinc-50 text-zinc-950 focus:outline-none focus:border-zinc-900 cursor-pointer"
+                        >
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                            <option key={num} value={num}>
+                              Qty: {num}
+                            </option>
+                          ))}
+                        </select>
+
+                        <span className="text-xs font-mono font-extrabold tabular-nums text-zinc-950">
+                          Subtotal: {formatLKR(item.product.price * item.quantity)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Right 5 Columns: Order Cost Summary + COD Checkout */}
+              <div className="lg:col-span-5 space-y-6">
+                {/* "Your Cart" Cost Breakdown Card */}
+                <div className="bg-white rounded-2xl border border-zinc-200/90 p-6 space-y-4 shadow-[0_8px_24px_rgba(15,15,20,0.03)]">
+                  <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
+                    Order Summary
+                  </h2>
+
+                  <div className="space-y-2.5 text-xs sm:text-sm">
+                    <p className="font-semibold text-zinc-700">
+                      {totalCartItems} {totalCartItems === 1 ? 'Item' : 'Items'} in bag
+                    </p>
+                    <div className="flex items-center justify-between text-zinc-700">
+                      <span>Total Product Cost</span>
+                      <span className="font-mono tabular-nums font-semibold text-zinc-950">
+                        {formatLKR(totalProductCost)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-700">
+                      <span>Total Delivery Cost</span>
+                      <span className="font-semibold text-emerald-700">Free Express</span>
+                    </div>
+                  </div>
+
+                  <hr className="border-zinc-200" />
+
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-sm font-extrabold text-zinc-950">Total</span>
+                    <span className="text-xl font-extrabold font-mono tabular-nums text-zinc-950">
+                      {formatLKR(totalProductCost)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Shipping & Cash on Delivery Checkout Form */}
+                <form
+                  onSubmit={handlePlaceCodOrder}
+                  className="bg-white rounded-2xl border border-zinc-200/90 p-6 space-y-4 shadow-[0_8px_24px_rgba(15,15,20,0.04)]"
+                >
+                  <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                    <div>
+                      <h3 className="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
+                        Delivery Details · Cash on Delivery
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleResetCustomer}
+                      className="text-[11px] text-zinc-500 hover:text-zinc-950 underline flex items-center gap-1 cursor-pointer"
+                      title="Clear delivery address"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        First Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={customerDetails.firstName}
+                        onChange={(e) =>
+                          setCustomerDetails({ ...customerDetails, firstName: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        Last Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={customerDetails.lastName}
+                        onChange={(e) =>
+                          setCustomerDetails({ ...customerDetails, lastName: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        Email Address
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={customerDetails.email}
+                        onChange={(e) =>
+                          setCustomerDetails({ ...customerDetails, email: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        Mobile Phone (LK)
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={customerDetails.phone}
+                        onChange={(e) =>
+                          setCustomerDetails({ ...customerDetails, phone: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Street Delivery Address
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={customerDetails.address}
+                      onChange={(e) =>
+                        setCustomerDetails({ ...customerDetails, address: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      City
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={customerDetails.city}
+                      onChange={(e) =>
+                        setCustomerDetails({ ...customerDetails, city: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                    />
+                  </div>
+
+                  {orderError && (
+                    <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                      {orderError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={orderSubmitting || cart.length === 0}
+                    className="w-full py-3.5 px-6 bg-zinc-950 hover:bg-zinc-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-sm rounded-xl transition-colors flex items-center justify-center gap-2.5 shadow-sm cursor-pointer"
+                  >
+                    <Truck className="w-4 h-4" />
+                    <span>
+                      {orderSubmitting
+                        ? 'Placing Order…'
+                        : `Place COD Order · ${formatLKR(totalProductCost)}`}
+                    </span>
+                  </button>
+
+                  <p className="text-[11px] text-zinc-500 text-center">
+                    Cash on Delivery · Islandwide Express Courier
+                  </p>
+                </form>
+              </div>
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 6: TEAMWEAR & CUSTOM EVENT T-SHIRTS HUB                          */}
+      {/* ===================================================================== */}
+      {activeView === 'teamwear' && (
+        <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-10 space-y-10">
+          <div className="bg-zinc-950 text-white p-8 sm:p-12 rounded-3xl flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8 shadow-xl">
+            <div className="max-w-xl space-y-3">
+              <p className="text-xs font-mono uppercase tracking-widest text-amber-400">
+                HEYRAKI CUSTOM & EVENT T-SHIRT DIVISION
+              </p>
+              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
+                Custom Event T-Shirts & Crew Packs
+              </h1>
+              <p className="text-sm text-zinc-300 leading-relaxed">
+                Engineered 260–280 GSM combed cotton and performance mesh t-shirts for festivals, studio crews, corporate launches, and athletic clubs.
+              </p>
+            </div>
+            <button
+              onClick={() =>
+                openShopWithFilter({
+                  subcategory: 'Shirts',
+                })
+              }
+              className="px-7 py-3.5 rounded-xl bg-white text-zinc-950 font-bold text-xs uppercase tracking-wider hover:bg-zinc-200 transition-colors shrink-0 cursor-pointer"
+            >
+              Browse All T-Shirts
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+            {TEE_FIT_SERIES.map((series) => (
+              <div
+                key={series.id}
+                className="rounded-2xl border border-zinc-200/90 hover:border-zinc-900 bg-white overflow-hidden flex flex-col justify-between shadow-[0_8px_24px_rgba(15,15,20,0.04)] hover:shadow-[0_20px_40px_rgba(15,15,20,0.1)] transition-all duration-300"
+              >
+                <div className="aspect-[4/5] w-full bg-[#F5F3EE] border-b border-zinc-100">
+                  <GarmentVisual
+                    silhouette="oversized-tee"
+                    primaryColor={series.primaryColor}
+                    secondaryColor={series.secondaryColor}
+                    accentColor="#E11D48"
+                    graphicCode={series.shortCode}
+                    view="front"
+                    showSpecTag={false}
+                  />
+                </div>
+                <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                  <div>
+                    <div className="flex items-center justify-between text-xs font-mono text-zinc-500 mb-1.5">
+                      <span>{series.shortCode}</span>
+                      <span>{series.itemCount} Styles</span>
+                    </div>
+                    <h3 className="text-base font-bold text-zinc-950">{series.seriesName}</h3>
+                    <p className="text-xs text-zinc-500 mt-1">
+                      {series.fabricSpec} · {series.fitProfile}
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() =>
+                      openShopWithFilter({
+                        seriesId: series.id,
+                      })
+                    }
+                    className="w-full py-2.5 rounded-xl bg-zinc-950 text-white text-xs font-bold hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    Shop T-Shirt Series
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 7: ABOUT US PAGE                                                 */}
+      {/* ===================================================================== */}
+      {activeView === 'about' && (
+        <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 sm:px-8 py-12 space-y-10">
+          {/* Hero Narrative Card */}
+          <div className="rounded-3xl bg-zinc-950 text-white p-8 sm:p-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center shadow-xl">
+            <div className="lg:col-span-7 space-y-4">
+              <p className="text-xs font-mono uppercase tracking-[0.22em] text-amber-400">
+                ABOUT US · HEYRAKI APPAREL ARCHIVE
+              </p>
+              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
+                Heavyweight Box-Fit T-Shirts & Kinetic Streetwear Built To Endure.
+              </h1>
+              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl">
+                Heyraki was founded with a singular mission: to engineer heavyweight t-shirts that never lose their structure, collar tension, or colour depth. Every garment is cut from custom-milled 265–280 GSM combed single-jersey cotton and breathable 175 GSM AeroMesh.
+              </p>
+              <div className="pt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => openShopWithFilter({ subcategory: 'Shirts' })}
+                  className="px-6 py-3 rounded-xl bg-white text-zinc-950 text-xs font-bold hover:bg-zinc-100 transition-colors inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Explore T-Shirt Collection</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('contact')}
+                  className="px-6 py-3 rounded-xl border border-white/25 text-white text-xs font-bold hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  Contact Our Team
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 aspect-[4/4] max-h-[340px] w-full rounded-2xl overflow-hidden bg-[#F5F3EE]">
+              <GarmentVisual
+                silhouette="oversized-tee"
+                primaryColor="#18181B"
+                secondaryColor="#27272A"
+                accentColor="#E11D48"
+                graphicCode="HRK // 01"
+                view="front"
+                gsm="280 GSM"
+              />
+            </div>
+          </div>
+
+          {/* 3 Core Engineering Pillars */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="p-6 sm:p-7 rounded-2xl bg-white border border-zinc-200/90 shadow-[0_8px_24px_rgba(15,15,20,0.04)] space-y-2.5">
+              <p className="text-xs font-mono text-[#E11D48] font-bold uppercase tracking-wider">
+                01. Heavyweight Fabric
+              </p>
+              <h2 className="text-lg font-extrabold text-zinc-950">
+                280 GSM Combed Ring-Spun Cotton
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                Pre-shrunk enzyme-washed single jersey engineered to hold a structured drop-shoulder box silhouette and thick 1.2-inch ribbed crew collar wash after wash.
+              </p>
+            </div>
+
+            <div className="p-6 sm:p-7 rounded-2xl bg-white border border-zinc-200/90 shadow-[0_8px_24px_rgba(15,15,20,0.04)] space-y-2.5">
+              <p className="text-xs font-mono text-[#E11D48] font-bold uppercase tracking-wider">
+                02. Craft & Finishes
+              </p>
+              <h2 className="text-lg font-extrabold text-zinc-950">
+                High-Density Puff-Ink & Acid Wash
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                From raised 3D puff-ink typography and custom pigment mineral washes to laser-perforated AeroGrid active tees, every piece is finished in small-batch runs.
+              </p>
+            </div>
+
+            <div className="p-6 sm:p-7 rounded-2xl bg-white border border-zinc-200/90 shadow-[0_8px_24px_rgba(15,15,20,0.04)] space-y-2.5">
+              <p className="text-xs font-mono text-[#E11D48] font-bold uppercase tracking-wider">
+                03. Islandwide Service
+              </p>
+              <h2 className="text-lg font-extrabold text-zinc-950">
+                Free Express Courier & Easy Exchanges
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                Every order includes complimentary islandwide express delivery across Sri Lanka along with a 14-day hassle-free size exchange guarantee.
+              </p>
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 7B: CONTACT US PAGE                                              */}
+      {/* ===================================================================== */}
+      {activeView === 'contact' && (
+        <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 sm:px-8 py-12 space-y-10">
+          <div className="space-y-2">
+            <p className="text-xs font-mono uppercase tracking-[0.22em] text-zinc-500">
+              CUSTOMER CARE & CUSTOM ORDERS
+            </p>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-950">
+              Contact Us
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-600 max-w-xl">
+              Have a question about T-shirt sizing, order tracking, or custom bulk event T-shirt packs? Reach out to our team below.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Left 5 Columns: Direct Contact Channels */}
+            <div className="lg:col-span-5 space-y-4">
+              <div className="p-6 rounded-2xl bg-white border border-zinc-200/90 shadow-[0_8px_24px_rgba(15,15,20,0.04)] flex items-start gap-4">
+                <div className="w-10 h-10 rounded-xl bg-zinc-950 text-white flex items-center justify-center shrink-0">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-mono uppercase tracking-wider text-zinc-500">
+                    Email Support
+                  </p>
+                  <p className="text-sm font-extrabold text-zinc-950">support@heyraki.com</p>
+                  <p className="text-xs text-zinc-600">
+                    For order inquiries, size exchanges, and custom crew T-shirt quotes.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-6 rounded-2xl bg-white border border-zinc-200/90 shadow-[0_8px_24px_rgba(15,15,20,0.04)] flex items-start gap-4">
+                <div className="w-10 h-10 rounded-xl bg-zinc-950 text-white flex items-center justify-center shrink-0">
+                  <Phone className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-mono uppercase tracking-wider text-zinc-500">
+                    Hotline & WhatsApp
+                  </p>
+                  <p className="text-sm font-extrabold text-zinc-950">+94 77 123 4567</p>
+                  <p className="text-xs text-zinc-600">
+                    Instant assistance for sizing recommendations and delivery tracking.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-6 rounded-2xl bg-white border border-zinc-200/90 shadow-[0_8px_24px_rgba(15,15,20,0.04)] flex items-start gap-4">
+                <div className="w-10 h-10 rounded-xl bg-zinc-950 text-white flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-mono uppercase tracking-wider text-zinc-500">
+                    Support Hours
+                  </p>
+                  <p className="text-sm font-extrabold text-zinc-950">
+                    Monday – Saturday · 9:00 AM – 7:00 PM
+                  </p>
+                  <p className="text-xs text-zinc-600">
+                    Same-day dispatch on all orders placed before 3:00 PM.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Right 7 Columns: Interactive Contact Form */}
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-zinc-200/90 p-6 sm:p-8 shadow-[0_12px_32px_rgba(15,15,20,0.04)]">
+              {contactSubmitted ? (
+                <div className="py-10 text-center space-y-4">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-xl font-extrabold text-zinc-950">
+                    Message Received — We&apos;ll Reply Shortly
+                  </h2>
+                  <p className="text-xs sm:text-sm text-zinc-600 max-w-md mx-auto">
+                    Thank you for contacting Heyraki, {contactForm.name || 'Friend'}. Our support team has received your inquiry regarding <span className="font-semibold text-zinc-900">{contactForm.topic}</span>.
+                  </p>
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContactSubmitted(false);
+                        setContactForm({
+                          name: '',
+                          email: '',
+                          phone: '',
+                          topic: 'Order & Sizing Support',
+                          message: '',
+                        });
+                      }}
+                      className="px-6 py-2.5 rounded-xl bg-zinc-950 text-white text-xs font-bold hover:bg-zinc-800 cursor-pointer"
+                    >
+                      Send Another Message
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setContactSubmitted(true);
+                  }}
+                  className="space-y-4"
+                >
+                  <div className="flex items-center gap-2 pb-3 border-b border-zinc-100">
+                    <MessageSquare className="w-4 h-4 text-zinc-900" />
+                    <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
+                      Send Us a Message
+                    </h2>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        Your Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Kavindu Perera"
+                        value={contactForm.name}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, name: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        Email Address
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="you@example.com"
+                        value={contactForm.email}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, email: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        Phone / WhatsApp Number
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="+94 77 123 4567"
+                        value={contactForm.phone}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, phone: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        Inquiry Topic
+                      </label>
+                      <select
+                        value={contactForm.topic}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, topic: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900 cursor-pointer"
+                      >
+                        <option value="Order & Sizing Support">Order & Sizing Support</option>
+                        <option value="Custom Event & Crew T-Shirt Bulk Order">
+                          Custom Event & Crew T-Shirt Bulk Order
+                        </option>
+                        <option value="14-Day Size Exchange Request">
+                          14-Day Size Exchange Request
+                        </option>
+                        <option value="General Feedback & Inquiry">
+                          General Feedback & Inquiry
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Message
+                    </label>
+                    <textarea
+                      rows={4}
+                      required
+                      placeholder="Tell us your order number, size question, or custom event T-shirt quantity..."
+                      value={contactForm.message}
+                      onChange={(e) =>
+                        setContactForm({ ...contactForm, message: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send Message</span>
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 8: WISHLIST / SAVED FAVOURITES VIEW                              */}
+      {/* ===================================================================== */}
+      {activeView === 'wishlist' && (
+        <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-10">
+          {/* Top Header Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-8 mb-8 border-b border-zinc-200/80">
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-500">
+                SAVED GARMENTS · PERSONAL ARCHIVE
+              </p>
+              <div className="flex items-center gap-3">
+                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-zinc-950">
+                  Your Wishlist
+                </h1>
+                <span className="px-2.5 py-1 rounded-lg bg-zinc-950 text-white text-xs font-mono font-bold tabular-nums">
+                  {wishlistProducts.length} {wishlistProducts.length === 1 ? 'Item' : 'Items'}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-zinc-600">
+                Inspect your saved 280 GSM heavyweight tees and activewear in 3D or move them directly to your shopping bag.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {wishlistProducts.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setFavourites([])}
+                    className="px-4 py-2.5 rounded-xl border border-zinc-200/90 bg-white hover:border-zinc-900 text-xs font-semibold text-zinc-700 hover:text-zinc-950 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Clear Wishlist
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddAllWishlistToCart}
+                    className="px-5 py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold transition-colors flex items-center gap-2 shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>Add All to Bag ({wishlistProducts.length})</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => navigateTo('shop')}
+                className="px-5 py-2.5 rounded-xl border border-zinc-300 bg-white hover:border-zinc-950 text-xs font-bold text-zinc-950 transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Continue Shopping</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {wishlistProducts.length === 0 ? (
+            <div className="rounded-3xl border border-zinc-200/90 bg-white p-12 sm:p-16 text-center max-w-xl mx-auto my-6 shadow-[0_8px_24px_rgba(15,15,20,0.04)] space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-zinc-100 flex items-center justify-center mx-auto">
+                <Heart className="w-6 h-6 text-zinc-400" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-extrabold text-zinc-950">
+                  Your wishlist is currently empty
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                  Tap the heart icon on any 280 GSM oversized t-shirt, acid-wash drop, or AeroGrid training tee to save your favourite pieces here.
+                </p>
+              </div>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetCatalogFilters();
+                    navigateTo('shop');
+                  }}
+                  className="px-7 py-3.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold transition-colors inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Explore T-Shirt Catalog</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <AnimatePresence mode="popLayout">
+              <motion.div
+                layout
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-7"
+              >
+                {wishlistProducts.map((product, idx) => {
+                  const defaultQuickSize: SizeOption = product.availableSizes.includes('L')
+                    ? 'L'
+                    : product.availableSizes[0] || 'M';
+
+                  return (
+                    <motion.article
+                      layout
+                      key={product.id}
+                      initial={{ opacity: 0, scale: 0.95, y: 16 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.92 }}
+                      transition={{
+                        duration: 0.32,
+                        delay: Math.min(idx * 0.04, 0.2),
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                      whileHover={{ y: -6 }}
+                      className="group flex flex-col bg-white rounded-2xl border border-zinc-200/90 hover:border-zinc-900 overflow-hidden shadow-[0_8px_24px_rgba(15,15,20,0.04)] hover:shadow-[0_24px_48px_rgba(15,15,20,0.12)] transition-all duration-300"
+                    >
+                      {/* Product media viewport */}
+                      <div
+                        onClick={() => openProductDetail(product)}
+                        className="aspect-[4/5] w-full bg-[#F5F3EE] overflow-hidden relative cursor-pointer border-b border-zinc-100"
+                      >
+                        <ProductMedia product={product} view="front" />
+
+                        {/* Remove from Wishlist Button (Top-Left) */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavourite(product.id);
+                          }}
+                          aria-label={`Remove ${product.name} from wishlist`}
+                          title="Remove from Wishlist"
+                          className="absolute top-3 left-3 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#E11D48] border border-zinc-200/80 flex items-center justify-center shadow-xs transition-transform hover:scale-105 cursor-pointer"
+                        >
+                          <Heart className="w-4 h-4 fill-[#E11D48] text-[#E11D48]" />
+                        </button>
+                      </div>
+
+                      {/* Card Details & Direct Add-to-Bag Controls */}
+                      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
+                            <span className="uppercase tracking-wider">
+                              {product.tag} · {product.gsm}
+                            </span>
+                            <span>{product.fit}</span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => openProductDetail(product)}
+                            className="text-left text-sm sm:text-[15px] font-bold text-zinc-950 group-hover:text-[#E11D48] transition-colors line-clamp-1 cursor-pointer"
+                          >
+                            {product.name}
+                          </button>
+
+                          <p className="text-xs text-zinc-500">
+                            {product.colorName} · Sizes {product.availableSizes[0]}–
+                            {product.availableSizes[product.availableSizes.length - 1]}
+                          </p>
+                        </div>
+
+                        <div className="space-y-3 pt-3 border-t border-zinc-100">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm sm:text-base font-extrabold font-mono tabular-nums text-zinc-950">
+                              {formatLKR(product.price)}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => openProductDetail(product)}
+                              className="text-xs font-bold text-zinc-700 hover:text-zinc-950 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <span>Inspect 3D</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleAddToCart(product, defaultQuickSize)}
+                              className="flex-1 py-2.5 px-3.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <ShoppingBag className="w-3.5 h-3.5" />
+                              <span>Move to Bag ({defaultQuickSize})</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => toggleFavourite(product.id)}
+                              aria-label="Remove item from wishlist"
+                              className="p-2.5 rounded-xl border border-zinc-200 hover:border-zinc-900 text-zinc-500 hover:text-[#E11D48] transition-colors cursor-pointer shrink-0"
+                              title="Remove from Wishlist"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </motion.article>
+                  );
+                })}
+              </motion.div>
+            </AnimatePresence>
+          )}
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TRUST & SERVICE STRIP                                                 */}
+      {/* ===================================================================== */}
+      <section className="max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-12">
+        <div className="flex flex-wrap items-center justify-center gap-12 sm:gap-20">
+          <div className="flex items-center gap-3.5">
+            <Truck className="w-8 h-8 stroke-[1.5] text-zinc-900 shrink-0" />
+            <div>
+              <p className="text-xs font-bold tracking-wider uppercase text-zinc-950">
+                FREE SHIPPING
+              </p>
+              <p className="text-xs text-zinc-600">On All Orders</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5">
+            <ShieldCheck className="w-8 h-8 stroke-[1.5] text-zinc-900 shrink-0" />
+            <div>
+              <p className="text-xs font-bold tracking-wider uppercase text-zinc-950">
+                SECURE PAYMENTS
+              </p>
+              <p className="text-xs text-zinc-600">100% Encrypted Checkout</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===================================================================== */}
+      {/* FOOTER (Matches bottom of all 5 pages of the PDF)                     */}
+      {/* ===================================================================== */}
+      <footer className="bg-[#EFECE6] border-t border-zinc-200/80 pt-14 pb-8 px-4 sm:px-8 mt-auto">
+        <div className="max-w-[1380px] mx-auto flex flex-col justify-between space-y-12">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-xs text-zinc-700">
+            <div className="space-y-2.5">
+              <span className="font-['Barlow_Condensed'] italic font-extrabold text-3xl text-zinc-950 block">
+                heyraki
+              </span>
+              <p className="text-zinc-600 leading-relaxed max-w-xs">
+                280 GSM Heavyweight Box-Fit T-Shirts, Acid-Wash Street Tees & Kinetic Activewear. Designed in Colombo, Sri Lanka.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <p className="font-bold text-zinc-950 uppercase tracking-wider">Shop Categories</p>
+              <ul className="space-y-1.5">
+                <li>
+                  <button
+                    onClick={() =>
+                      openShopWithFilter({
+                        gender: 'Men',
+                        division: 'Streetwear',
+                        subcategory: 'Shirts',
+                      })
+                    }
+                    className="hover:underline cursor-pointer"
+                  >
+                    Streetwear T-Shirts
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() =>
+                      openShopWithFilter({
+                        gender: 'Men',
+                        division: 'Activewear',
+                        subcategory: 'GYM Shirt',
+                      })
+                    }
+                    className="hover:underline cursor-pointer"
+                  >
+                    Active Gym T-Shirts
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <p className="font-bold text-zinc-950 uppercase tracking-wider">T-Shirt Series</p>
+              <ul className="space-y-1.5">
+                {TEE_FIT_SERIES.map((s) => (
+                  <li key={s.id}>
+                    <button
+                      onClick={() => openShopWithFilter({ seriesId: s.id })}
+                      className="hover:underline cursor-pointer"
+                    >
+                      {s.seriesName}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <p className="font-bold text-zinc-950 uppercase tracking-wider">
+                Company & Support
+              </p>
+              <ul className="space-y-1.5">
+                <li>
+                  <button
+                    onClick={() => navigateTo('about')}
+                    className="hover:underline cursor-pointer"
+                  >
+                    About Us
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => navigateTo('contact')}
+                    className="hover:underline cursor-pointer"
+                  >
+                    Contact Us
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => navigateTo('teamwear')}
+                    className="hover:underline cursor-pointer"
+                  >
+                    Custom Event T-Shirts
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => navigateTo('wishlist')}
+                    className="hover:underline cursor-pointer"
+                  >
+                    Saved Wishlist ({favourites.length})
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Exact Social Handles Row at bottom of PDF Pages 1–5 */}
+          <div className="pt-8 border-t border-zinc-300/80 flex flex-wrap items-center justify-center gap-8 sm:gap-14 text-xs font-bold text-zinc-900">
+            <a
+              href="#facebook"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('about');
+              }}
+              className="flex items-center gap-2 underline hover:text-blue-700"
+            >
+              <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center font-serif font-bold text-xs">
+                f
+              </span>
+              <span>heyraki@Facebook.com</span>
+            </a>
+
+            <a
+              href="#instagram"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('about');
+              }}
+              className="flex items-center gap-2 underline hover:text-pink-700"
+            >
+              <span className="w-5 h-5 rounded-md bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-700 text-white flex items-center justify-center font-mono font-bold text-[10px]">
+                IG
+              </span>
+              <span>heyraki@Instagram.com</span>
+            </a>
+
+            <a
+              href="#tiktok"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('about');
+              }}
+              className="flex items-center gap-2 underline hover:text-zinc-600"
+            >
+              <span className="w-5 h-5 rounded-full bg-zinc-950 text-white flex items-center justify-center font-mono font-bold text-[10px]">
+                TT
+              </span>
+              <span>heyraki@tiktok.com</span>
+            </a>
+          </div>
+        </div>
+      </footer>
+
+      {/* ===================================================================== */}
+      {/* MODAL 1 (PAGE 4 OF PDF): "Added To Cart" Confirmation Modal Overlay   */}
+      {/* ===================================================================== */}
+      {addedToCartModalItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="added-to-cart-title"
+        >
+          <div className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl p-6 sm:p-10 border border-zinc-200">
+            {/* Top Header Row: "Added To Cart" + Circular (X) Close Button */}
+            <div className="flex items-center justify-between mb-6">
+              <h2 id="added-to-cart-title" className="text-sm sm:text-base font-bold text-zinc-950">
+                Added To Cart
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAddedToCartModalItem(null)}
+                className="w-8 h-8 rounded-full border-2 border-zinc-900 flex items-center justify-center text-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors cursor-pointer"
+                aria-label="Close Added to Cart modal"
+              >
+                <X className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </div>
+
+            {/* 2-Column Body matching Page 4 of PDF */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+              {/* Left 6 Columns: Framed Product Thumbnail + Name + Description + Size */}
+              <div className="md:col-span-6 flex gap-4 items-start">
+                <div className="w-24 sm:w-28 aspect-[4/5] rounded-xl border border-zinc-200/90 bg-[#F3F0EA] shrink-0 overflow-hidden">
+                  <ProductMedia
+                    product={addedToCartModalItem.product}
+                    view="front"
+                    showSpecTag={false}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <h3 className="text-sm font-bold text-zinc-950">
+                    {addedToCartModalItem.product.name}
+                  </h3>
+                  <p className="text-[11px] text-zinc-600 leading-relaxed line-clamp-3">
+                    {addedToCartModalItem.product.description}
+                  </p>
+                  <p className="text-xs font-semibold text-zinc-900 pt-1">
+                    Size: {addedToCartModalItem.size}
+                  </p>
+                </div>
+              </div>
+
+              {/* Right 6 Columns: Your Cart Summary */}
+              <div className="md:col-span-6 space-y-2.5 text-xs bg-zinc-50 rounded-xl p-4 border border-zinc-200/70">
+                <p className="font-bold text-zinc-950">Your Cart</p>
+                <p className="text-zinc-800">
+                  {totalCartItems} {totalCartItems === 1 ? 'Item' : 'Items'}
+                </p>
+                <div className="flex items-center justify-between text-zinc-800">
+                  <span>Total Product Cost:</span>
+                  <span className="font-mono tabular-nums font-semibold">
+                    {formatLKR(totalProductCost)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-zinc-800">
+                  <span>Total Delivery Cost:</span>
+                  <span className="text-emerald-700 font-semibold">Free</span>
+                </div>
+                <hr className="border-zinc-200 my-2" />
+                <div className="flex items-baseline justify-between pt-1">
+                  <span className="font-bold text-zinc-950">Total</span>
+                  <span className="text-base font-extrabold font-mono tabular-nums text-zinc-950">
+                    {formatLKR(totalProductCost)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Action Buttons Below Modal */}
+            <div className="mt-8 pt-5 border-t border-zinc-200 flex flex-wrap items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setAddedToCartModalItem(null)}
+                className="px-6 py-2.5 rounded-xl border border-zinc-300 hover:border-zinc-900 text-xs font-bold text-zinc-950 hover:bg-zinc-50 cursor-pointer"
+              >
+                Continue Shopping
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddedToCartModalItem(null);
+                  navigateTo('cart');
+                }}
+                className="px-7 py-2.5 rounded-xl bg-zinc-950 text-white text-xs font-bold hover:bg-zinc-800 cursor-pointer"
+              >
+                View Bag & Checkout ({totalCartItems})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 3: SIZE GUIDE MODAL (Triggered from PDP "Size Guide")           */}
+      {/* ===================================================================== */}
+      {sizeGuideOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <div className="flex items-center gap-2">
+                <Ruler className="w-4 h-4 text-zinc-900" />
+                <h3 className="text-sm font-bold text-zinc-950">
+                  Heyraki Garment Measurement Chart (Inches)
+                </h3>
+              </div>
+              <button
+                onClick={() => setSizeGuideOpen(false)}
+                className="p-1 text-zinc-600 hover:text-zinc-950 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse font-mono tabular-nums">
+                <thead>
+                  <tr className="border-b border-zinc-200 bg-zinc-50">
+                    <th className="py-2.5 px-3">Size</th>
+                    <th className="py-2.5 px-3">Chest (in)</th>
+                    <th className="py-2.5 px-3">Length (in)</th>
+                    <th className="py-2.5 px-3">Shoulder (in)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  <tr>
+                    <td className="py-2 px-3 font-bold">XS</td>
+                    <td className="py-2 px-3">38.0</td>
+                    <td className="py-2 px-3">26.5</td>
+                    <td className="py-2 px-3">19.5</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 px-3 font-bold">S</td>
+                    <td className="py-2 px-3">40.0</td>
+                    <td className="py-2 px-3">27.5</td>
+                    <td className="py-2 px-3">20.5</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 px-3 font-bold">M</td>
+                    <td className="py-2 px-3">42.5</td>
+                    <td className="py-2 px-3">28.5</td>
+                    <td className="py-2 px-3">21.5</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 px-3 font-bold">L</td>
+                    <td className="py-2 px-3">45.0</td>
+                    <td className="py-2 px-3">29.5</td>
+                    <td className="py-2 px-3">22.5</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 px-3 font-bold">XL</td>
+                    <td className="py-2 px-3">47.5</td>
+                    <td className="py-2 px-3">30.5</td>
+                    <td className="py-2 px-3">23.5</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 px-3 font-bold">2XL</td>
+                    <td className="py-2 px-3">50.0</td>
+                    <td className="py-2 px-3">31.5</td>
+                    <td className="py-2 px-3">24.5</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 4: IN-STORE AVAILABILITY CHECKER (Triggered from PDP)           */}
+      {/* ===================================================================== */}
+      {storeStockModalOpen && selectedProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-zinc-900" />
+                <h3 className="text-sm font-bold text-zinc-950">In-Store Stock Availability</h3>
+              </div>
+              <button
+                onClick={() => setStoreStockModalOpen(false)}
+                className="p-1 text-zinc-600 hover:text-zinc-950 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-zinc-700 font-medium">
+              {selectedProduct.name} (Size {selectedSize})
+            </p>
+
+            <div className="space-y-2.5 text-xs">
+              <div className="p-3.5 rounded-xl border border-zinc-200/90 bg-zinc-50/70 flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-zinc-950">Colombo 07 Flagship Studio</p>
+                  <p className="text-zinc-500">Horton Place, Cinnamon Gardens</p>
+                </div>
+                <span className="font-mono font-bold text-emerald-700">
+                  {selectedProduct.storeStock.colomboFlagship} In Stock
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl border border-zinc-200/90 bg-zinc-50/70 flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-zinc-950">Kandy City Centre (KCC)</p>
+                  <p className="text-zinc-500">Level 3, Dalada Veediya</p>
+                </div>
+                <span className="font-mono font-bold text-emerald-700">
+                  {selectedProduct.storeStock.kandyCityCentre} In Stock
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl border border-zinc-200/90 bg-zinc-50/70 flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-zinc-950">Galle Fort Concept Store</p>
+                  <p className="text-zinc-500">Pedlar Street, Galle Fort</p>
+                </div>
+                <span className="font-mono font-bold text-emerald-700">
+                  {selectedProduct.storeStock.galleFortStudio} In Stock
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 5: SIGN IN / LOG IN                                             */}
+      {/* ===================================================================== */}
+      {authModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <h3 className="text-sm font-bold text-zinc-950">
+                Heyraki Member Account
+              </h3>
+              <button
+                onClick={() => setAuthModalOpen(false)}
+                className="p-1 text-zinc-600 hover:text-zinc-950 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setIsLoggedInDummy(true);
+                setAuthModalOpen(false);
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">Email</label>
+                <input
+                  type="email"
+                  required
+                  value={dummyAuthEmail}
+                  onChange={(e) => setDummyAuthEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">Password</label>
+                <input
+                  type="password"
+                  required
+                  value={dummyAuthPassword}
+                  onChange={(e) => setDummyAuthPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full py-3 bg-zinc-950 text-white text-xs font-bold rounded-xl hover:bg-zinc-800 cursor-pointer"
+              >
+                Sign In
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Heyraki — Streetwear, Activewear & College Apparel Store",
+  "description": "Mobile-responsive Sri Lankan streetwear, activewear, and collegiate teamwear e-commerce platform with pre-configured PayHere Sandbox payment gateway integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
