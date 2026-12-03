@@ -84,6 +84,19 @@ jobs:
         run: composer install --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --no-dev --optimize-autoloader
         working-directory: backend
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Build Vite assets
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+
       # FTPS clients crash on 0-byte uploads (ERR_SSL_TLSV1_ALERT_DECODE_ERROR on data socket).
       - name: Remove zero-byte files before FTPS deploy
         run: |
