@@ -25,9 +25,39 @@ $clearConfigCache = function () {
         ->header('Content-Type', 'text/plain; charset=UTF-8');
 };
 
-// Production (app in /api): https://heyraki.newgenideas.com/api/config-clear
+$storageLink = function () {
+    $link = public_path('storage');
+    $target = storage_path('app/public');
+    $notes = [];
+
+    try {
+        Artisan::call('storage:link', ['--force' => true]);
+        $notes[] = trim(Artisan::output()) ?: 'storage:link ok';
+    } catch (Throwable $e) {
+        $notes[] = 'artisan: '.$e->getMessage();
+    }
+
+    if (! file_exists($link) && ! is_link($link)) {
+        if (@symlink($target, $link)) {
+            $notes[] = 'PHP symlink created.';
+        } else {
+            $notes[] = 'Symlink failed. On cPanel File Manager create a symlink: public/storage → ../storage/app/public';
+        }
+    } elseif (is_link($link) || file_exists($link)) {
+        $notes[] = 'Link already present at public/storage';
+    }
+
+    return response(implode("\n", $notes), 200)
+        ->header('Content-Type', 'text/plain; charset=UTF-8');
+};
+
+// Production (app in /api):
+// https://heyraki.newgenideas.com/api/config-clear
+// https://heyraki.newgenideas.com/api/storage-link
 Route::get('/config-clear', $clearConfigCache);
 Route::get('/api/config-clear', $clearConfigCache);
+Route::get('/storage-link', $storageLink);
+Route::get('/api/storage-link', $storageLink);
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');
