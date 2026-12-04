@@ -26,26 +26,58 @@ $clearConfigCache = function () {
 };
 
 $storageLink = function () {
-    $link = public_path('storage');
-    $target = storage_path('app/public');
+    // Hosts often disable symlink() — store files in public/storage as a real folder.
+    $publicStorage = public_path('storage');
+    $legacyStorage = storage_path('app/public');
     $notes = [];
 
-    try {
-        Artisan::call('storage:link', ['--force' => true]);
-        $notes[] = trim(Artisan::output()) ?: 'storage:link ok';
-    } catch (Throwable $e) {
-        $notes[] = 'artisan: '.$e->getMessage();
+    if (! is_dir($publicStorage)) {
+        if (! mkdir($publicStorage, 0755, true) && ! is_dir($publicStorage)) {
+            return response('Failed to create public/storage', 500)
+                ->header('Content-Type', 'text/plain; charset=UTF-8');
+        }
+        $notes[] = 'Created public/storage directory.';
+    } else {
+        $notes[] = 'public/storage already exists.';
     }
 
-    if (! file_exists($link) && ! is_link($link)) {
-        if (@symlink($target, $link)) {
-            $notes[] = 'PHP symlink created.';
-        } else {
-            $notes[] = 'Symlink failed. On cPanel File Manager create a symlink: public/storage → ../storage/app/public';
-        }
-    } elseif (is_link($link) || file_exists($link)) {
-        $notes[] = 'Link already present at public/storage';
+    // Keep a .gitignore so deploy tools don't wipe uploads
+    $gitignore = $publicStorage.DIRECTORY_SEPARATOR.'.gitignore';
+    if (! is_file($gitignore)) {
+        file_put_contents($gitignore, "*\n!.gitignore\n");
+        $notes[] = 'Wrote public/storage/.gitignore';
     }
+
+    // Copy any older files from storage/app/public → public/storage
+    if (is_dir($legacyStorage)) {
+        $copied = 0;
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($legacyStorage, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::SELF_FIRST
+        );
+
+        foreach ($iterator as $item) {
+            $dest = $publicStorage.DIRECTORY_SEPARATOR.$iterator->getSubPathName();
+            if ($item->isDir()) {
+                if (! is_dir($dest)) {
+                    mkdir($dest, 0755, true);
+                }
+                continue;
+            }
+            if (! is_file($dest)) {
+                if (! is_dir(dirname($dest))) {
+                    mkdir(dirname($dest), 0755, true);
+                }
+                if (@copy($item->getPathname(), $dest)) {
+                    $copied++;
+                }
+            }
+        }
+        $notes[] = "Copied {$copied} file(s) from storage/app/public.";
+    }
+
+    $notes[] = 'OK — uploads use public/storage (no symlink needed).';
+    $notes[] = 'Then open /api/config-clear once.';
 
     return response(implode("\n", $notes), 200)
         ->header('Content-Type', 'text/plain; charset=UTF-8');
