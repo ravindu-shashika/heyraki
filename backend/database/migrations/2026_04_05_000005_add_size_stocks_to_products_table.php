@@ -9,9 +9,15 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('products', function (Blueprint $table) {
-            $table->json('size_stocks')->nullable()->after('sizes');
-        });
+        if (! Schema::hasColumn('products', 'size_stocks')) {
+            Schema::table('products', function (Blueprint $table) {
+                $table->json('size_stocks')->nullable()->after('sizes');
+            });
+        }
+
+        if (! Schema::hasColumn('products', 'sizes')) {
+            return;
+        }
 
         $products = DB::table('products')->orderBy('id')->get();
 
@@ -46,8 +52,10 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('products', function (Blueprint $table) {
-            $table->dropColumn('size_stocks');
-        });
+        if (Schema::hasColumn('products', 'size_stocks')) {
+            Schema::table('products', function (Blueprint $table) {
+                $table->dropColumn('size_stocks');
+            });
+        }
     }
 };

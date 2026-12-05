@@ -91,13 +91,37 @@ export function mapApiProduct(p: ApiProduct): Product {
 }
 
 export function mapApiTaxonomy(categories: ApiCategory[]) {
-  return categories
-    .filter((c) => c.type === 'category')
-    .map((category) => ({
-      name: category.name,
-      slug: category.slug,
-      subcategories: (category.children || [])
-        .filter((s) => s.type === 'subcategory')
-        .map((s) => s.name),
-    }));
+  const byKey = new Map<
+    string,
+    { name: string; slug: string; subcategories: string[] }
+  >();
+
+  for (const category of categories) {
+    if (category.type !== 'category') continue;
+    // Dedupe duplicate category rows (same name or slug) from Admin
+    const key = (category.slug || category.name).trim().toLowerCase();
+    const nameKey = category.name.trim().toLowerCase();
+    const existing = byKey.get(key) || byKey.get(nameKey);
+    const subs = (category.children || [])
+      .filter((s) => s.type === 'subcategory')
+      .map((s) => s.name);
+
+    if (!existing) {
+      const entry = {
+        name: category.name,
+        slug: category.slug || category.name,
+        subcategories: [...new Set(subs)],
+      };
+      byKey.set(key, entry);
+      byKey.set(nameKey, entry);
+      continue;
+    }
+
+    existing.subcategories = [...new Set([...existing.subcategories, ...subs])];
+    byKey.set(key, existing);
+    byKey.set(nameKey, existing);
+  }
+
+  // Unique by object identity (nameKey + slugKey may point to same entry)
+  return Array.from(new Set(byKey.values()));
 }

@@ -1318,7 +1318,7 @@ export default function HeyrakiEcommerceStore() {
                 </button>
 
                 {sidebarTaxonomy.map((category) => (
-                  <div key={category.name} className="mb-7">
+                  <div key={category.slug || category.name} className="mb-7">
                     <button
                       onClick={() => {
                         setSelectedCategory(category.name);
@@ -1340,7 +1340,7 @@ export default function HeyrakiEcommerceStore() {
                         const isActive =
                           selectedCategory === category.name && selectedSubcategory === sub;
                         return (
-                          <li key={`${category.name}-${sub}`}>
+                          <li key={`${category.slug || category.name}-${sub}`}>
                             <button
                               onClick={() => {
                                 setSelectedCategory(category.name);
@@ -1453,7 +1453,7 @@ export default function HeyrakiEcommerceStore() {
                   </button>
 
                   {sidebarTaxonomy.map((category) => (
-                    <div key={category.name} className="space-y-3">
+                    <div key={category.slug || category.name} className="space-y-3">
                       <button
                         type="button"
                         onClick={() => {
@@ -1474,7 +1474,7 @@ export default function HeyrakiEcommerceStore() {
                       <div className="pl-3 flex flex-wrap gap-1.5">
                         {category.subcategories.map((sub) => (
                           <button
-                            key={sub}
+                            key={`${category.slug || category.name}-${sub}`}
                             onClick={() => {
                               setSelectedCategory(category.name);
                               setSelectedSubcategory(sub);

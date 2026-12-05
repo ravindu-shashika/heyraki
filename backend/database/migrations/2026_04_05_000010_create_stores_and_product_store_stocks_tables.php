@@ -4,7 +4,6 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 return new class extends Migration
 {
@@ -45,24 +44,44 @@ return new class extends Migration
             'updated_at' => now(),
         ]);
 
-        $products = DB::table('products')->select('id', 'size_stocks', 'sizes', 'stock')->get();
+        $columns = ['id'];
+        if (Schema::hasColumn('products', 'size_stocks')) {
+            $columns[] = 'size_stocks';
+        }
+        if (Schema::hasColumn('products', 'sizes')) {
+            $columns[] = 'sizes';
+        }
+        if (Schema::hasColumn('products', 'stock')) {
+            $columns[] = 'stock';
+        }
+
+        $products = DB::table('products')->select($columns)->get();
         $now = now();
 
         foreach ($products as $product) {
-            $stocks = json_decode($product->size_stocks ?? '[]', true);
-            if (! is_array($stocks) || $stocks === []) {
+            $stocks = [];
+            if (isset($product->size_stocks)) {
+                $decoded = json_decode($product->size_stocks ?? '[]', true);
+                if (is_array($decoded)) {
+                    $stocks = $decoded;
+                }
+            }
+
+            if ($stocks === [] && isset($product->sizes)) {
                 $sizes = json_decode($product->sizes ?? '[]', true);
-                if (! is_array($sizes) || $sizes === []) {
-                    continue;
+                if (is_array($sizes) && $sizes !== []) {
+                    $total = (int) ($product->stock ?? 0);
+                    $count = count($sizes);
+                    $base = intdiv($total, $count);
+                    $remainder = $total % $count;
+                    foreach (array_values($sizes) as $index => $size) {
+                        $stocks[(string) $size] = max(0, $base + ($index === $count - 1 ? $remainder : 0));
+                    }
                 }
-                $total = (int) ($product->stock ?? 0);
-                $count = count($sizes);
-                $base = intdiv($total, $count);
-                $remainder = $total % $count;
-                $stocks = [];
-                foreach (array_values($sizes) as $index => $size) {
-                    $stocks[(string) $size] = max(0, $base + ($index === $count - 1 ? $remainder : 0));
-                }
+            }
+
+            if ($stocks === []) {
+                continue;
             }
 
             foreach ($stocks as $size => $qty) {
