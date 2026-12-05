@@ -39,8 +39,17 @@
                 <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.categories.*') ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300 hover:bg-white/10 hover:text-white' }}" href="{{ route('admin.categories.index') }}">
                     <span class="w-5 text-center opacity-70">▤</span> Categories
                 </a>
+                <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.subcategories.*') ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300 hover:bg-white/10 hover:text-white' }}" href="{{ route('admin.subcategories.index') }}">
+                    <span class="w-5 text-center opacity-70">▥</span> Subcategories
+                </a>
                 <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.banners.*') ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300 hover:bg-white/10 hover:text-white' }}" href="{{ route('admin.banners.index') }}">
                     <span class="w-5 text-center opacity-70">▦</span> Banners
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.stores.*') ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300 hover:bg-white/10 hover:text-white' }}" href="{{ route('admin.stores.index') }}">
+                    <span class="w-5 text-center opacity-70">⌂</span> Stores
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.teamwear.*') ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300 hover:bg-white/10 hover:text-white' }}" href="{{ route('admin.teamwear.index') }}">
+                    <span class="w-5 text-center opacity-70">▧</span> Teamwear
                 </a>
 
                 <p class="px-3 pt-5 pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-500">Sales</p>

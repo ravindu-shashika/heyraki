@@ -27,6 +27,7 @@ Production: folder `/api` + Laravel API prefix `/api` → **`/api/api/...`**. Ad
 | `FTP_USERNAME` | FTP user |
 | `FTP_PASSWORD` | FTP password |
 | `NEXT_PUBLIC_API_URL` | optional — defaults to `https://heyraki.newgenideas.com/api/api` |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER` | optional — digits only, country code, no `+` (e.g. `94769980969`). Baked into the static front at **build** time. |
 
 ## One-time server `.env` (File Manager)
 

@@ -7,54 +7,70 @@ use App\Models\Category;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CategoryController extends Controller
 {
     public function index(): View
     {
-        $genders = Category::query()
-            ->with(['children.children'])
-            ->where('type', 'gender')
+        $categories = Category::query()
+            ->where('type', 'category')
             ->orderBy('sort_order')
-            ->get();
+            ->orderBy('name')
+            ->paginate(20);
 
-        return view('admin.categories.index', compact('genders'));
+        return view('admin.categories.index', compact('categories'));
     }
 
     public function create(): View
     {
         return view('admin.categories.form', [
-            'category' => new Category(['type' => 'subcategory', 'is_active' => true]),
-            'parents' => $this->parentOptions(),
+            'category' => new Category([
+                'type' => 'category',
+                'is_active' => true,
+            ]),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
-        $data['slug'] = $this->uniqueSlug($data['name'], $data['type'], $data['parent_id'] ?? null);
+        $data['type'] = 'category';
+        $data['parent_id'] = null;
+        $data['slug'] = $this->uniqueSlug($data['name']);
 
         Category::query()->create($data);
 
         return redirect()->route('admin.categories.index')->with('success', 'Category created.');
     }
 
-    public function edit(Category $category): View
+    public function edit(Category $category): View|RedirectResponse
     {
+        if ($category->type === 'subcategory') {
+            return redirect()->route('admin.subcategories.edit', $category);
+        }
+
+        abort_unless($category->type === 'category', 404);
+
         return view('admin.categories.form', [
             'category' => $category,
-            'parents' => $this->parentOptions($category->id),
         ]);
     }
 
     public function update(Request $request, Category $category): RedirectResponse
     {
-        $data = $this->validated($request);
+        if ($category->type === 'subcategory') {
+            return redirect()->route('admin.subcategories.edit', $category);
+        }
 
-        if ($category->name !== $data['name'] || $category->type !== $data['type']) {
-            $data['slug'] = $this->uniqueSlug($data['name'], $data['type'], $data['parent_id'] ?? null, $category->id);
+        abort_unless($category->type === 'category', 404);
+
+        $data = $this->validated($request);
+        $data['type'] = 'category';
+        $data['parent_id'] = null;
+
+        if ($category->name !== $data['name']) {
+            $data['slug'] = $this->uniqueSlug($data['name'], $category->id);
         }
 
         $category->update($data);
@@ -64,8 +80,15 @@ class CategoryController extends Controller
 
     public function destroy(Category $category): RedirectResponse
     {
+        if ($category->type === 'subcategory') {
+            return redirect()->route('admin.subcategories.index')
+                ->with('error', 'Manage subcategories from the Subcategories menu.');
+        }
+
+        abort_unless($category->type === 'category', 404);
+
         if ($category->children()->exists() || $category->products()->exists()) {
-            return back()->with('error', 'Remove child categories and products first.');
+            return back()->with('error', 'Remove child subcategories and products first.');
         }
 
         $category->delete();
@@ -77,8 +100,6 @@ class CategoryController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'type' => ['required', Rule::in(['gender', 'division', 'subcategory'])],
-            'parent_id' => ['nullable', 'exists:categories,id'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
         ]);
@@ -86,26 +107,12 @@ class CategoryController extends Controller
         $data['is_active'] = $request->boolean('is_active');
         $data['sort_order'] = $data['sort_order'] ?? 0;
 
-        if ($data['type'] === 'gender') {
-            $data['parent_id'] = null;
-        }
-
         return $data;
     }
 
-    private function parentOptions(?int $ignoreId = null)
+    private function uniqueSlug(string $name, ?int $ignoreId = null): string
     {
-        return Category::query()
-            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
-            ->whereIn('type', ['gender', 'division'])
-            ->orderBy('type')
-            ->orderBy('sort_order')
-            ->get();
-    }
-
-    private function uniqueSlug(string $name, string $type, ?int $parentId, ?int $ignoreId = null): string
-    {
-        $base = Str::slug(($parentId ? $parentId.'-' : '').$type.'-'.$name);
+        $base = Str::slug('category-'.$name);
         $slug = $base;
         $i = 1;
 

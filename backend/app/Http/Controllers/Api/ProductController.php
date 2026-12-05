@@ -14,7 +14,7 @@ class ProductController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Product::query()
-            ->with(['brand', 'primaryImage', 'images', 'category.parent.parent'])
+            ->with(['brand', 'primaryImage', 'images', 'category.parent', 'storeStocks.store'])
             ->active();
 
         if ($search = $request->string('q')->toString()) {
@@ -37,29 +37,15 @@ class ProductController extends Controller
             $query->where('is_featured', true);
         }
 
-        if ($genderSlug = $request->string('gender')->toString()) {
-            $gender = Category::query()->where('type', 'gender')
-                ->where(function ($q) use ($genderSlug) {
-                    $q->where('slug', $genderSlug)->orWhere('name', $genderSlug);
+        if ($categorySlug = $request->string('category')->toString()) {
+            $category = Category::query()->where('type', 'category')
+                ->where(function ($q) use ($categorySlug) {
+                    $q->where('slug', $categorySlug)->orWhere('name', $categorySlug);
                 })
                 ->first();
 
-            if ($gender) {
-                $divisionIds = $gender->children()->pluck('id');
-                $subIds = Category::query()->whereIn('parent_id', $divisionIds)->pluck('id');
-                $query->whereIn('category_id', $subIds);
-            }
-        }
-
-        if ($divisionSlug = $request->string('division')->toString()) {
-            $division = Category::query()->where('type', 'division')
-                ->where(function ($q) use ($divisionSlug) {
-                    $q->where('slug', $divisionSlug)->orWhere('name', $divisionSlug);
-                })
-                ->first();
-
-            if ($division) {
-                $query->whereIn('category_id', $division->children()->pluck('id'));
+            if ($category) {
+                $query->whereIn('category_id', $category->children()->pluck('id'));
             }
         }
 
@@ -92,7 +78,7 @@ class ProductController extends Controller
     public function show(string $slug): ProductResource
     {
         $product = Product::query()
-            ->with(['brand', 'images', 'category.parent.parent'])
+            ->with(['brand', 'images', 'category.parent', 'storeStocks.store'])
             ->active()
             ->where('slug', $slug)
             ->firstOrFail();

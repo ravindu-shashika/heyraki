@@ -6,6 +6,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -30,39 +31,26 @@ class AdminCatalogTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.categories.store'), [
-                'name' => 'Mens',
-                'type' => 'gender',
-                'sort_order' => 1,
-                'is_active' => '1',
-            ])
-            ->assertRedirect(route('admin.categories.index'));
-
-        $gender = Category::query()->where('name', 'Mens')->where('type', 'gender')->firstOrFail();
-
-        $this->actingAs($admin)
-            ->post(route('admin.categories.store'), [
                 'name' => 'Streetwear',
-                'type' => 'division',
-                'parent_id' => $gender->id,
                 'sort_order' => 1,
                 'is_active' => '1',
             ])
             ->assertRedirect(route('admin.categories.index'));
 
-        $division = Category::query()->where('name', 'Streetwear')->where('type', 'division')->firstOrFail();
+        $category = Category::query()->where('name', 'Streetwear')->where('type', 'category')->firstOrFail();
 
         $this->actingAs($admin)
-            ->post(route('admin.categories.store'), [
+            ->post(route('admin.subcategories.store'), [
                 'name' => 'Tees',
-                'type' => 'subcategory',
-                'parent_id' => $division->id,
+                'parent_id' => $category->id,
                 'sort_order' => 1,
                 'is_active' => '1',
             ])
-            ->assertRedirect(route('admin.categories.index'));
+            ->assertRedirect(route('admin.subcategories.index'));
 
         $sub = Category::query()->where('name', 'Tees')->where('type', 'subcategory')->firstOrFail();
         $brand = Brand::query()->where('name', 'Nova')->firstOrFail();
+        $online = Store::query()->online()->firstOrFail();
 
         $this->actingAs($admin)
             ->post(route('admin.products.store'), [
@@ -72,7 +60,10 @@ class AdminCatalogTest extends TestCase
                 'price' => 5200,
                 'tag' => 'STREET',
                 'sizes' => ['M', 'L'],
-                'stock' => 10,
+                'store_ids' => [$online->id],
+                'store_stocks' => [
+                    $online->id => ['M' => 4, 'L' => 6],
+                ],
                 'is_active' => '1',
                 'is_featured' => '1',
             ])
@@ -82,11 +73,20 @@ class AdminCatalogTest extends TestCase
             'name' => 'Heavy Tee',
             'slug' => 'heavy-tee',
             'price' => 5200,
+            'stock' => 10,
+        ]);
+
+        $this->assertDatabaseHas('product_store_stocks', [
+            'store_id' => $online->id,
+            'size' => 'M',
+            'quantity' => 4,
         ]);
 
         $this->getJson('/api/products')
             ->assertOk()
-            ->assertJsonFragment(['slug' => 'heavy-tee']);
+            ->assertJsonFragment(['slug' => 'heavy-tee'])
+            ->assertJsonPath('data.0.size_stocks.M', 4)
+            ->assertJsonPath('data.0.size_stocks.L', 6);
     }
 
     public function test_admin_can_update_order_status(): void

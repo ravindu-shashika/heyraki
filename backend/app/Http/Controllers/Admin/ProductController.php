@@ -7,12 +7,14 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ProductController extends Controller
@@ -33,21 +35,36 @@ class ProductController extends Controller
 
     public function create(): View
     {
+        $stores = $this->activeStores();
+        $online = $stores->firstWhere('is_online', true);
+        $defaultStoreIds = $online ? [$online->id] : $stores->pluck('id')->take(1)->all();
+
         return view('admin.products.form', [
-            'product' => new Product(['is_active' => true, 'tag' => 'STREET', 'sizes' => ['S', 'M', 'L', 'XL']]),
+            'product' => new Product([
+                'is_active' => true,
+                'tag' => 'STREET',
+                'sizes' => ['S', 'M', 'L', 'XL'],
+                'size_stocks' => ['S' => 0, 'M' => 0, 'L' => 0, 'XL' => 0],
+            ]),
             'brands' => Brand::query()->where('is_active', true)->orderBy('name')->get(),
-            'subcategories' => $this->subcategories(),
+            'categoryTree' => $this->categoryTree(),
+            'selectedCategoryPath' => $this->categoryPath(old('category_id')),
             'allSizes' => ['XS', 'S', 'M', 'L', 'XL', '2XL'],
+            'stores' => $stores,
+            'storesJson' => $this->storesJson($stores),
+            'selectedStoreIds' => old('store_ids', $defaultStoreIds),
+            'storeStockMatrix' => old('store_stocks', []),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->validated($request);
+        [$data, $sizes, $storeStocks] = $this->validatedStockPayload($request);
         $data['slug'] = $this->uniqueSlug($data['name']);
 
-        DB::transaction(function () use ($request, $data) {
+        DB::transaction(function () use ($request, $data, $sizes, $storeStocks) {
             $product = Product::query()->create($data);
+            $product->syncStoreStocks($storeStocks, $sizes);
             $this->syncImages($request, $product);
         });
 
@@ -56,26 +73,39 @@ class ProductController extends Controller
 
     public function edit(Product $product): View
     {
-        $product->load('images');
+        $product->load(['images', 'category.parent', 'storeStocks']);
+
+        $matrix = [];
+        foreach ($product->storeStocks as $row) {
+            $matrix[$row->store_id][$row->size] = (int) $row->quantity;
+        }
+
+        $stores = $this->activeStores();
 
         return view('admin.products.form', [
             'product' => $product,
             'brands' => Brand::query()->orderBy('name')->get(),
-            'subcategories' => $this->subcategories(),
+            'categoryTree' => $this->categoryTree(),
+            'selectedCategoryPath' => $this->categoryPath(old('category_id', $product->category_id)),
             'allSizes' => ['XS', 'S', 'M', 'L', 'XL', '2XL'],
+            'stores' => $stores,
+            'storesJson' => $this->storesJson($stores),
+            'selectedStoreIds' => old('store_ids', $product->storeStocks->pluck('store_id')->unique()->values()->all()),
+            'storeStockMatrix' => old('store_stocks', $matrix),
         ]);
     }
 
     public function update(Request $request, Product $product): RedirectResponse
     {
-        $data = $this->validated($request);
+        [$data, $sizes, $storeStocks] = $this->validatedStockPayload($request);
 
         if ($product->name !== $data['name']) {
             $data['slug'] = $this->uniqueSlug($data['name'], $product->id);
         }
 
-        DB::transaction(function () use ($request, $product, $data) {
+        DB::transaction(function () use ($request, $product, $data, $sizes, $storeStocks) {
             $product->update($data);
+            $product->syncStoreStocks($storeStocks, $sizes);
             $this->syncImages($request, $product);
         });
 
@@ -111,7 +141,10 @@ class ProductController extends Controller
         return back()->with('success', 'Image removed.');
     }
 
-    private function validated(Request $request): array
+    /**
+     * @return array{0: array, 1: list<string>, 2: array<int, array<string, int>>}
+     */
+    private function validatedStockPayload(Request $request): array
     {
         $data = $request->validate([
             'brand_id' => ['required', 'exists:brands,id'],
@@ -128,8 +161,12 @@ class ProductController extends Controller
             'secondary_color' => ['nullable', 'string', 'max:20'],
             'accent_color' => ['nullable', 'string', 'max:20'],
             'sizes' => ['required', 'array', 'min:1'],
-            'sizes.*' => ['string'],
-            'stock' => ['nullable', 'integer', 'min:0'],
+            'sizes.*' => ['string', Rule::in(['XS', 'S', 'M', 'L', 'XL', '2XL'])],
+            'store_ids' => ['required', 'array', 'min:1'],
+            'store_ids.*' => ['integer', 'exists:stores,id'],
+            'store_stocks' => ['required', 'array', 'min:1'],
+            'store_stocks.*' => ['array'],
+            'store_stocks.*.*' => ['nullable', 'integer', 'min:0'],
             'drop_label' => ['nullable', 'string', 'max:120'],
             'series_label' => ['nullable', 'string', 'max:120'],
             'is_active' => ['nullable', 'boolean'],
@@ -142,11 +179,43 @@ class ProductController extends Controller
 
         $data['is_active'] = $request->boolean('is_active');
         $data['is_featured'] = $request->boolean('is_featured');
-        $data['stock'] = $data['stock'] ?? 0;
 
-        unset($data['images'], $data['primary_image_id'], $data['new_primary_index']);
+        $sizes = array_values(array_unique(array_map('strval', $data['sizes'])));
+        $storeIds = array_values(array_unique(array_map('intval', $data['store_ids'])));
 
-        return $data;
+        $activeStoreIds = Store::query()->whereIn('id', $storeIds)->where('is_active', true)->pluck('id')->all();
+        if (count($activeStoreIds) !== count($storeIds)) {
+            throw ValidationException::withMessages([
+                'store_ids' => 'Select at least one active store.',
+            ]);
+        }
+
+        $storeStocks = [];
+        $aggregates = array_fill_keys($sizes, 0);
+
+        foreach ($storeIds as $storeId) {
+            $sizeMap = [];
+            foreach ($sizes as $size) {
+                $qty = max(0, (int) data_get($data['store_stocks'], "{$storeId}.{$size}", 0));
+                $sizeMap[$size] = $qty;
+                $aggregates[$size] += $qty;
+            }
+            $storeStocks[$storeId] = $sizeMap;
+        }
+
+        $data['size_stocks'] = $aggregates;
+        $data['sizes'] = $sizes;
+        $data['stock'] = array_sum($aggregates);
+
+        unset(
+            $data['images'],
+            $data['primary_image_id'],
+            $data['new_primary_index'],
+            $data['store_ids'],
+            $data['store_stocks']
+        );
+
+        return [$data, $sizes, $storeStocks];
     }
 
     private function syncImages(Request $request, Product $product): void
@@ -189,13 +258,87 @@ class ProductController extends Controller
         }
     }
 
-    private function subcategories()
+    private function activeStores()
+    {
+        return Store::query()
+            ->active()
+            ->orderByDesc('is_online')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, Store>|\Illuminate\Database\Eloquent\Collection<int, Store>  $stores
+     * @return list<array{id:int,name:string,city:?string,is_online:bool}>
+     */
+    private function storesJson($stores): array
+    {
+        return $stores
+            ->map(fn (Store $store) => [
+                'id' => $store->id,
+                'name' => $store->name,
+                'city' => $store->city,
+                'is_online' => (bool) $store->is_online,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array{id:int,name:string,subcategories:list<array{id:int,name:string}>}>
+     */
+    private function categoryTree(): array
     {
         return Category::query()
-            ->with('parent.parent')
-            ->where('type', 'subcategory')
+            ->with([
+                'children' => fn ($q) => $q->where('type', 'subcategory')
+                    ->where('is_active', true)
+                    ->orderBy('sort_order'),
+            ])
+            ->where('type', 'category')
+            ->where('is_active', true)
             ->orderBy('sort_order')
-            ->get();
+            ->get()
+            ->map(fn (Category $category) => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'subcategories' => $category->children->map(fn (Category $sub) => [
+                    'id' => $sub->id,
+                    'name' => $sub->name,
+                ])->values()->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array{category_id:?int,subcategory_id:?int}
+     */
+    private function categoryPath(mixed $subcategoryId): array
+    {
+        $path = [
+            'category_id' => null,
+            'subcategory_id' => null,
+        ];
+
+        if (! $subcategoryId) {
+            return $path;
+        }
+
+        $sub = Category::query()
+            ->with('parent')
+            ->where('type', 'subcategory')
+            ->find($subcategoryId);
+
+        if (! $sub) {
+            return $path;
+        }
+
+        $path['subcategory_id'] = $sub->id;
+        $path['category_id'] = $sub->parent?->id;
+
+        return $path;
     }
 
     private function uniqueSlug(string $name, ?int $ignoreId = null): string

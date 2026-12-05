@@ -30,8 +30,10 @@ jobs:
       - name: Build
         env:
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_WHATSAPP_NUMBER: ${{ secrets.NEXT_PUBLIC_WHATSAPP_NUMBER }}
         run: |
           export NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:-http://127.0.0.1:8000/api}"
+          export NEXT_PUBLIC_WHATSAPP_NUMBER="${NEXT_PUBLIC_WHATSAPP_NUMBER:-94769980969}"
           npm run build
 
   deploy:
@@ -55,9 +57,12 @@ jobs:
         working-directory: front
         env:
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_WHATSAPP_NUMBER: ${{ secrets.NEXT_PUBLIC_WHATSAPP_NUMBER }}
         run: |
           export NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:-https://heyraki.newgenideas.com/api/api}"
+          export NEXT_PUBLIC_WHATSAPP_NUMBER="${NEXT_PUBLIC_WHATSAPP_NUMBER:-94769980969}"
           echo "Building with NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL"
+          echo "Building with NEXT_PUBLIC_WHATSAPP_NUMBER set=$([ -n \"$NEXT_PUBLIC_WHATSAPP_NUMBER\" ] && echo yes || echo no)"
           npm run build
 
       - name: Deploy Frontend to cPanel

@@ -14,13 +14,13 @@ use Illuminate\Support\Facades\Mail;
 
 class OrderController extends Controller
 {
-    public function store(Request $request): OrderResource
+    public function store(Request $request)
     {
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:80'],
             'last_name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email', 'max:120'],
-            'phone' => ['required', 'string', 'max:40'],
+            'phone' => ['required', 'string', 'regex:/^\d{10}$/'],
             'address' => ['required', 'string', 'max:255'],
             'city' => ['required', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -35,21 +35,26 @@ class OrderController extends Controller
             $subtotal = 0;
 
             foreach ($data['items'] as $row) {
-                $product = Product::query()->active()->findOrFail($row['product_id']);
-                $sizes = $product->sizes ?? [];
+                $product = Product::query()->active()->lockForUpdate()->findOrFail($row['product_id']);
+                $size = (string) $row['size'];
+                $available = $product->onlineSizeStock($size);
 
-                if (! in_array($row['size'], $sizes, true)) {
-                    abort(422, "Size {$row['size']} unavailable for {$product->name}");
+                if ($available <= 0) {
+                    abort(422, "Size {$size} is out of stock for {$product->name}");
                 }
 
                 $qty = (int) $row['quantity'];
+                if ($qty > $available) {
+                    abort(422, "Only {$available} left in size {$size} for {$product->name}");
+                }
+
                 $unit = (float) $product->price;
                 $line = $unit * $qty;
                 $subtotal += $line;
 
                 $lineItems[] = [
                     'product' => $product,
-                    'size' => $row['size'],
+                    'size' => $size,
                     'quantity' => $qty,
                     'unit_price' => $unit,
                     'line_total' => $line,
@@ -64,7 +69,7 @@ class OrderController extends Controller
                 'customer_phone' => $data['phone'],
                 'customer_address' => $data['address'],
                 'customer_city' => $data['city'],
-                'payment_method' => 'cod',
+                'payment_method' => 'whatsapp',
                 'status' => 'pending',
                 'subtotal' => $subtotal,
                 'total' => $subtotal,
@@ -81,6 +86,8 @@ class OrderController extends Controller
                     'unit_price' => $item['unit_price'],
                     'line_total' => $item['line_total'],
                 ]);
+
+                $item['product']->decrementOnlineSizeStock($item['size'], $item['quantity']);
             }
 
             return $order->load('items');
@@ -96,7 +103,9 @@ class OrderController extends Controller
             report($e);
         }
 
-        return new OrderResource($order);
+        return (new OrderResource($order))
+            ->response()
+            ->setStatusCode(201);
     }
 
     public function show(Order $order): OrderResource
@@ -104,3 +113,4 @@ class OrderController extends Controller
         return new OrderResource($order->load('items'));
     }
 }
+

@@ -40,22 +40,10 @@ class Category extends Model
         return $this->hasMany(Product::class);
     }
 
-    public function gender(): ?Category
+    /** Root category for a subcategory (or self when type=category). */
+    public function rootCategory(): ?Category
     {
-        if ($this->type === 'gender') {
-            return $this;
-        }
-
-        if ($this->type === 'division') {
-            return $this->parent;
-        }
-
-        return $this->parent?->parent;
-    }
-
-    public function division(): ?Category
-    {
-        if ($this->type === 'division') {
+        if ($this->type === 'category') {
             return $this;
         }
 

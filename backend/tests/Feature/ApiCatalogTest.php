@@ -6,6 +6,7 @@ use App\Models\Banner;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Store;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +45,7 @@ class ApiCatalogTest extends TestCase
 
         $this->getJson('/api/categories')
             ->assertOk()
-            ->assertJsonFragment(['slug' => 'mens', 'type' => 'gender']);
+            ->assertJsonFragment(['slug' => 'streetwear', 'type' => 'category']);
 
         $this->getJson('/api/brands')
             ->assertOk()
@@ -62,7 +63,10 @@ class ApiCatalogTest extends TestCase
         $this->getJson('/api/products/'.$product->slug)
             ->assertOk()
             ->assertJsonPath('data.slug', $product->slug)
-            ->assertJsonPath('data.price', 4500);
+            ->assertJsonPath('data.price', 4500)
+            ->assertJsonPath('data.size_stocks.L', 10)
+            ->assertJsonPath('data.stock', 20)
+            ->assertJsonPath('data.availableSizes', ['M', 'L', 'XL']);
     }
 
     public function test_inactive_product_is_hidden_from_api(): void
@@ -88,25 +92,17 @@ class ApiCatalogTest extends TestCase
             'is_active' => true,
         ]);
 
-        $gender = Category::query()->create([
-            'name' => 'Mens',
-            'slug' => 'mens',
-            'type' => 'gender',
-            'sort_order' => 1,
-            'is_active' => true,
-        ]);
-
-        $division = Category::query()->create([
-            'parent_id' => $gender->id,
+        $category = Category::query()->create([
             'name' => 'Streetwear',
             'slug' => 'streetwear',
-            'type' => 'division',
+            'type' => 'category',
             'sort_order' => 1,
             'is_active' => true,
+            'parent_id' => null,
         ]);
 
         $sub = Category::query()->create([
-            'parent_id' => $division->id,
+            'parent_id' => $category->id,
             'name' => 'Tees',
             'slug' => 'tees',
             'type' => 'subcategory',
@@ -114,20 +110,24 @@ class ApiCatalogTest extends TestCase
             'is_active' => true,
         ]);
 
+        $online = Store::query()->online()->firstOrFail();
+
         $product = Product::query()->create([
             'brand_id' => $brand->id,
             'category_id' => $sub->id,
             'name' => 'Box Fit Tee',
             'slug' => 'box-fit-tee',
             'price' => 4500,
-            'sizes' => ['M', 'L', 'XL'],
-            'stock' => 20,
+            'size_stocks' => ['M' => 5, 'L' => 10, 'XL' => 5],
             'is_active' => true,
             'is_featured' => true,
         ]);
+        $product->syncStoreStocks([
+            $online->id => ['M' => 5, 'L' => 10, 'XL' => 5],
+        ], ['M', 'L', 'XL']);
 
         if (! $withInactive) {
-            return [$product, $brand];
+            return [$product->fresh(), $brand];
         }
 
         $inactive = Product::query()->create([
@@ -136,12 +136,15 @@ class ApiCatalogTest extends TestCase
             'name' => 'Hidden Tee',
             'slug' => 'hidden-tee',
             'price' => 1000,
-            'sizes' => ['M'],
-            'stock' => 1,
+            'size_stocks' => ['M' => 1],
             'is_active' => false,
             'is_featured' => false,
         ]);
+        $inactive->syncStoreStocks([
+            $online->id => ['M' => 1],
+        ], ['M']);
 
-        return [$product, $brand, $inactive];
+        return [$product->fresh(), $brand, $inactive->fresh()];
     }
 }
+

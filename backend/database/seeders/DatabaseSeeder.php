@@ -7,6 +7,8 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\Store;
+use App\Models\TeamwearItem;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\File;
@@ -35,30 +37,138 @@ class DatabaseSeeder extends Seeder
         );
 
         $taxonomy = $this->seedTaxonomy();
+        $stores = $this->seedStores();
         $this->seedBanners();
-        $this->seedProducts($brand, $taxonomy);
+        $this->seedTeamwear();
+        $this->seedProducts($brand, $taxonomy, $stores);
+    }
+
+    private function seedTeamwear(): void
+    {
+        $packs = [
+            [
+                'slug' => 'festival-crew-pack',
+                'name' => 'Festival Crew Pack',
+                'summary' => 'Heavyweight event tees for stage + ground crew',
+                'description' => 'Custom-printed 280 GSM box-fit tees for festivals and multi-day events. Bulk preorder with shared artwork and size runs.',
+                'fabric_details' => '100% Combed Ring-Spun Cotton',
+                'gsm' => '280 GSM',
+                'fit' => 'Drop-Shoulder Box Fit',
+                'base_price' => 3200,
+                'min_quantity' => 24,
+                'available_sizes' => ['S', 'M', 'L', 'XL', '2XL'],
+                'color_options' => ['Obsidian', 'Bone', 'Navy'],
+                'lead_time_days' => 14,
+                'sort_order' => 1,
+            ],
+            [
+                'slug' => 'corporate-launch-tees',
+                'name' => 'Corporate Launch Tees',
+                'summary' => 'Clean branded tees for product launches',
+                'description' => 'Premium 265 GSM tees with tonal embroidery or single-hit screen print. Ideal for launch crews and brand ambassadors.',
+                'fabric_details' => 'Enzyme-washed cotton jersey',
+                'gsm' => '265 GSM',
+                'fit' => 'Relaxed Street Fit',
+                'base_price' => 2900,
+                'min_quantity' => 20,
+                'available_sizes' => ['S', 'M', 'L', 'XL'],
+                'color_options' => ['Black', 'White', 'Charcoal'],
+                'lead_time_days' => 10,
+                'sort_order' => 2,
+            ],
+            [
+                'slug' => 'athletic-club-kit',
+                'name' => 'Athletic Club Kit',
+                'summary' => 'AeroGrid performance tees for teams',
+                'description' => 'Moisture-wicking training tees with club marks. Sized for squads with optional number prints.',
+                'fabric_details' => '4-way stretch AeroMesh',
+                'gsm' => '175 GSM',
+                'fit' => 'Athletic Contour',
+                'base_price' => 3500,
+                'min_quantity' => 16,
+                'available_sizes' => ['XS', 'S', 'M', 'L', 'XL'],
+                'color_options' => ['Royal', 'Black', 'White'],
+                'lead_time_days' => 12,
+                'sort_order' => 3,
+            ],
+        ];
+
+        foreach ($packs as $pack) {
+            TeamwearItem::query()->updateOrCreate(
+                ['slug' => $pack['slug']],
+                array_merge($pack, ['is_active' => true])
+            );
+        }
+    }
+
+    /**
+     * @return array{online: Store, physical: list<Store>}
+     */
+    private function seedStores(): array
+    {
+        $online = Store::query()->updateOrCreate(
+            ['slug' => 'online-warehouse'],
+            [
+                'name' => 'Online Warehouse',
+                'address' => null,
+                'city' => null,
+                'is_online' => true,
+                'is_active' => true,
+                'sort_order' => 0,
+            ]
+        );
+
+        $physical = [
+            Store::query()->updateOrCreate(
+                ['slug' => 'colombo-flagship'],
+                [
+                    'name' => 'Colombo 07 Flagship Studio',
+                    'address' => 'Horton Place, Cinnamon Gardens',
+                    'city' => 'Colombo',
+                    'is_online' => false,
+                    'is_active' => true,
+                    'sort_order' => 1,
+                ]
+            ),
+            Store::query()->updateOrCreate(
+                ['slug' => 'kandy-city-centre'],
+                [
+                    'name' => 'Kandy City Centre (KCC)',
+                    'address' => 'Level 3, Dalada Veediya',
+                    'city' => 'Kandy',
+                    'is_online' => false,
+                    'is_active' => true,
+                    'sort_order' => 2,
+                ]
+            ),
+            Store::query()->updateOrCreate(
+                ['slug' => 'galle-fort'],
+                [
+                    'name' => 'Galle Fort Concept Store',
+                    'address' => 'Pedlar Street, Galle Fort',
+                    'city' => 'Galle',
+                    'is_online' => false,
+                    'is_active' => true,
+                    'sort_order' => 3,
+                ]
+            ),
+        ];
+
+        return ['online' => $online, 'physical' => $physical];
     }
 
     private function seedTaxonomy(): array
     {
-        $men = Category::query()->updateOrCreate(
-            ['slug' => 'men'],
-            ['name' => 'Men', 'type' => 'gender', 'sort_order' => 1, 'is_active' => true, 'parent_id' => null]
-        );
-
-        Category::query()->updateOrCreate(
-            ['slug' => 'women'],
-            ['name' => 'Women', 'type' => 'gender', 'sort_order' => 2, 'is_active' => true, 'parent_id' => null]
-        );
+        Category::query()->where('type', 'gender')->delete();
 
         $streetwear = Category::query()->updateOrCreate(
-            ['slug' => 'men-streetwear'],
-            ['name' => 'Streetwear', 'type' => 'division', 'sort_order' => 1, 'is_active' => true, 'parent_id' => $men->id]
+            ['slug' => 'category-streetwear'],
+            ['name' => 'Streetwear', 'type' => 'category', 'sort_order' => 1, 'is_active' => true, 'parent_id' => null]
         );
 
         $activewear = Category::query()->updateOrCreate(
-            ['slug' => 'men-activewear'],
-            ['name' => 'Activewear', 'type' => 'division', 'sort_order' => 2, 'is_active' => true, 'parent_id' => $men->id]
+            ['slug' => 'category-activewear'],
+            ['name' => 'Activewear', 'type' => 'category', 'sort_order' => 2, 'is_active' => true, 'parent_id' => null]
         );
 
         $streetSubs = ['Shirts', 'Hoodies', 'Sweaters', 'Shorts', 'Pants'];
@@ -67,7 +177,7 @@ class DatabaseSeeder extends Seeder
 
         foreach ($streetSubs as $i => $name) {
             $cat = Category::query()->updateOrCreate(
-                ['slug' => 'men-streetwear-'.Str::slug($name)],
+                ['slug' => 'streetwear-'.Str::slug($name)],
                 [
                     'name' => $name,
                     'type' => 'subcategory',
@@ -81,7 +191,7 @@ class DatabaseSeeder extends Seeder
 
         foreach ($activeSubs as $i => $name) {
             $cat = Category::query()->updateOrCreate(
-                ['slug' => 'men-activewear-'.Str::slug($name)],
+                ['slug' => 'activewear-'.Str::slug($name)],
                 [
                     'name' => $name,
                     'type' => 'subcategory',
@@ -127,6 +237,32 @@ class DatabaseSeeder extends Seeder
         );
 
         Banner::query()->updateOrCreate(
+            ['title' => 'Train Harder. Move Freer.', 'placement' => 'hero'],
+            [
+                'subtitle' => 'Performance Layer',
+                'body' => 'Breathable gym tops and stretch bottoms built for reps, runs, and recovery — all-day comfort without the bulk.',
+                'cta_label' => 'Shop Gym',
+                'cta_url' => '/shop',
+                'image_path' => $heroPath,
+                'sort_order' => 2,
+                'is_active' => true,
+            ]
+        );
+
+        Banner::query()->updateOrCreate(
+            ['title' => 'Custom Packs for Your Crew', 'placement' => 'hero'],
+            [
+                'subtitle' => 'Teamwear',
+                'body' => 'Event kits, school kits, and squad drops with your colours — request a pack on WhatsApp and we build it.',
+                'cta_label' => 'View Teamwear',
+                'cta_url' => '/#teamwear',
+                'image_path' => $heroPath,
+                'sort_order' => 3,
+                'is_active' => true,
+            ]
+        );
+
+        Banner::query()->updateOrCreate(
             ['title' => 'Latest Drops', 'placement' => 'home_secondary'],
             [
                 'subtitle' => 'Editorial Capsule',
@@ -140,7 +276,11 @@ class DatabaseSeeder extends Seeder
         );
     }
 
-    private function seedProducts(Brand $brand, array $taxonomy): void
+    /**
+     * @param  array<string, int>  $taxonomy
+     * @param  array{online: Store, physical: list<Store>}  $stores
+     */
+    private function seedProducts(Brand $brand, array $taxonomy, array $stores): void
     {
         $products = [
             [
@@ -492,6 +632,7 @@ class DatabaseSeeder extends Seeder
             }
 
             $slug = Str::slug($data['name']);
+            $sizeStocks = $this->sizeStocksFrom($data['sizes'], (int) $data['stock']);
             $product = Product::query()->updateOrCreate(
                 ['slug' => $slug],
                 [
@@ -508,14 +649,29 @@ class DatabaseSeeder extends Seeder
                     'primary_color' => $data['primary_color'],
                     'secondary_color' => $data['secondary_color'],
                     'accent_color' => $data['accent_color'],
-                    'sizes' => $data['sizes'],
-                    'stock' => $data['stock'],
+                    'size_stocks' => $sizeStocks,
                     'drop_label' => $data['drop_label'],
                     'series_label' => $data['series_label'],
                     'is_active' => true,
                     'is_featured' => $data['is_featured'],
                 ]
             );
+
+            // Split stock across online + physical so aggregates match seed totals.
+            $matrix = [];
+            $physicalCount = max(1, count($stores['physical']));
+            foreach ($sizeStocks as $size => $qty) {
+                $qty = (int) $qty;
+                $onlineQty = (int) ceil($qty * 0.6);
+                $remain = max(0, $qty - $onlineQty);
+                $matrix[$stores['online']->id][$size] = $onlineQty;
+                foreach ($stores['physical'] as $i => $physical) {
+                    $base = intdiv($remain, $physicalCount);
+                    $extra = $i === 0 ? $remain % $physicalCount : 0;
+                    $matrix[$physical->id][$size] = $base + $extra;
+                }
+            }
+            $product->syncStoreStocks($matrix, array_keys($sizeStocks));
 
             if ($product->images()->count() === 0) {
                 $main = $this->storeColoredPlaceholder($product->slug.'-main.svg', $data['primary_color'], $data['accent_color'], $data['name']);
@@ -560,5 +716,27 @@ SVG;
         Storage::disk('public')->put($path, $svg);
 
         return $path;
+    }
+
+    /**
+     * @param  list<string>  $sizes
+     * @return array<string, int>
+     */
+    private function sizeStocksFrom(array $sizes, int $total): array
+    {
+        if ($sizes === []) {
+            return [];
+        }
+
+        $count = count($sizes);
+        $base = intdiv($total, $count);
+        $remainder = $total % $count;
+        $out = [];
+
+        foreach (array_values($sizes) as $index => $size) {
+            $out[$size] = max(0, $base + ($index === $count - 1 ? $remainder : 0));
+        }
+
+        return $out;
     }
 }

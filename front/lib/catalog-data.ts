@@ -1,5 +1,3 @@
-export type GenderCategory = 'Men' | 'Women';
-export type DivisionCategory = 'Streetwear' | 'Activewear' | 'Event Tees';
 export type GarmentSilhouette =
   | 'oversized-tee'
   | 'hoodie'
@@ -20,8 +18,7 @@ export interface Product {
   slug?: string;
   name: string;
   price: number; // in LKR (Rs.)
-  gender: GenderCategory;
-  division: DivisionCategory;
+  category: string;
   tag: 'STREET' | 'ACTIVE' | 'LIMITED';
   subcategory: string;
   silhouette: GarmentSilhouette;
@@ -30,6 +27,10 @@ export interface Product {
   gsm: string;
   fit: string;
   availableSizes: SizeOption[];
+  /** Aggregate units remaining per size (all stores) */
+  sizeStocks?: Partial<Record<SizeOption, number>>;
+  /** Online warehouse qty per size (COD / Add to cart) */
+  onlineSizeStocks?: Partial<Record<SizeOption, number>>;
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
@@ -37,7 +38,16 @@ export interface Product {
   graphicCode: string;
   dropId?: string;
   seriesId?: string;
-  storeStock: {
+  storeStocks?: Array<{
+    storeId: number;
+    storeName: string;
+    city?: string | null;
+    address?: string | null;
+    isOnline: boolean;
+    sizes: Partial<Record<SizeOption, number>>;
+  }>;
+  /** @deprecated legacy static catalog fallback */
+  storeStock?: {
     colomboFlagship: number;
     kandyCityCentre: number;
     galleFortStudio: number;
@@ -57,8 +67,7 @@ export interface DropCollection {
   primaryColor: string;
   accentColor: string;
   silhouette: GarmentSilhouette;
-  filterGender?: GenderCategory;
-  filterDivision?: DivisionCategory;
+  filterCategory?: string;
 }
 
 export interface TeeSeriesCollection {
@@ -73,24 +82,19 @@ export interface TeeSeriesCollection {
 }
 
 export const SIDEBAR_TAXONOMY: {
-  gender: GenderCategory;
-  divisions: {
-    name: 'Streetwear' | 'Activewear';
-    subcategories: string[];
-  }[];
+  name: string;
+  slug?: string;
+  subcategories: string[];
 }[] = [
   {
-    gender: 'Men',
-    divisions: [
-      {
-        name: 'Streetwear',
-        subcategories: ['Shirts', 'Hoodies', 'Sweaters', 'Shorts', 'Pants'],
-      },
-      {
-        name: 'Activewear',
-        subcategories: ['GYM Shirt', 'Sleeveless', 'Shorts', 'Pants'],
-      },
-    ],
+    name: 'Streetwear',
+    slug: 'streetwear',
+    subcategories: ['Shirts', 'Hoodies', 'Sweaters', 'Shorts', 'Pants'],
+  },
+  {
+    name: 'Activewear',
+    slug: 'activewear',
+    subcategories: ['GYM Shirt', 'Sleeveless', 'Shorts', 'Pants'],
   },
 ];
 
@@ -106,8 +110,7 @@ export const LATEST_DROPS: DropCollection[] = [
     primaryColor: '#18181B',
     accentColor: '#E11D48',
     silhouette: 'oversized-tee',
-    filterGender: 'Men',
-    filterDivision: 'Streetwear',
+    filterCategory: 'Streetwear',
   },
   {
     id: 'drop-mineral-wash',
@@ -120,8 +123,7 @@ export const LATEST_DROPS: DropCollection[] = [
     primaryColor: '#334155',
     accentColor: '#F59E0B',
     silhouette: 'oversized-tee',
-    filterGender: 'Men',
-    filterDivision: 'Streetwear',
+    filterCategory: 'Streetwear',
   },
   {
     id: 'drop-aerogrid-pro',
@@ -134,8 +136,7 @@ export const LATEST_DROPS: DropCollection[] = [
     primaryColor: '#1E3A8A',
     accentColor: '#38BDF8',
     silhouette: 'gym-shirt',
-    filterGender: 'Men',
-    filterDivision: 'Activewear',
+    filterCategory: 'Activewear',
   },
 ];
 
@@ -198,8 +199,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-01',
     name: 'Monolith Box-Fit Heavy Tee — Obsidian',
     price: 3800,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Shirts',
     silhouette: 'oversized-tee',
@@ -222,8 +222,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-02',
     name: 'Atelier Crest Acid-Wash Tee — Slate',
     price: 4200,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Shirts',
     silhouette: 'oversized-tee',
@@ -246,8 +245,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-03',
     name: 'Raw Stone Architectural Tee — Chalk',
     price: 3500,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Shirts',
     silhouette: 'oversized-tee',
@@ -270,8 +268,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-04',
     name: 'District 07 Puff-Ink Graphic Tee — Crimson',
     price: 3900,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'LIMITED',
     subcategory: 'Shirts',
     silhouette: 'oversized-tee',
@@ -294,8 +291,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-05',
     name: 'Pine Archive Heavy Rib-Collar Tee — Forest',
     price: 3700,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Shirts',
     silhouette: 'oversized-tee',
@@ -318,8 +314,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-06',
     name: 'Cobalt Horizon Graphic Back-Print Tee — Navy',
     price: 4100,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Shirts',
     silhouette: 'oversized-tee',
@@ -342,8 +337,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-07',
     name: 'Desert Sun Pigment-Dyed Pocket Tee — Mocha',
     price: 3950,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Shirts',
     silhouette: 'oversized-tee',
@@ -366,8 +360,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-08',
     name: 'Event Edition Custom Crew Jersey Tee — Onyx & Gold',
     price: 3600,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'LIMITED',
     subcategory: 'Shirts',
     silhouette: 'varsity-jersey',
@@ -391,8 +384,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-ac-gym-01',
     name: 'AeroGrid Pro Compression Gym T-Shirt — Cobalt',
     price: 3600,
-    gender: 'Men',
-    division: 'Activewear',
+    category: 'Activewear',
     tag: 'ACTIVE',
     subcategory: 'GYM Shirt',
     silhouette: 'gym-shirt',
@@ -415,8 +407,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-ac-gym-02',
     name: 'StealthDry Seamless Gym T-Shirt — Carbon',
     price: 3750,
-    gender: 'Men',
-    division: 'Activewear',
+    category: 'Activewear',
     tag: 'ACTIVE',
     subcategory: 'GYM Shirt',
     silhouette: 'gym-shirt',
@@ -441,8 +432,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-hoodie-01',
     name: 'Concrete Territory Heavy Pullover Hoodie — Charcoal',
     price: 7500,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Hoodies',
     silhouette: 'hoodie',
@@ -463,8 +453,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-sweater-01',
     name: 'Brutalist Crewneck Knit Sweater — Oatmeal',
     price: 6400,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Sweaters',
     silhouette: 'sweater',
@@ -485,8 +474,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shorts-01',
     name: 'Studio Loopback Heavy Shorts — Jet Black',
     price: 4500,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Shorts',
     silhouette: 'shorts',
@@ -507,8 +495,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-pants-01',
     name: 'Tactical Ripstop 6-Pocket Cargo Pants — Olive',
     price: 7900,
-    gender: 'Men',
-    division: 'Streetwear',
+    category: 'Streetwear',
     tag: 'STREET',
     subcategory: 'Pants',
     silhouette: 'cargo-pants',
@@ -529,8 +516,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-ac-sleeveless-01',
     name: 'Kinetic Drop-Armhole Stringer Tank — Onyx',
     price: 3100,
-    gender: 'Men',
-    division: 'Activewear',
+    category: 'Activewear',
     tag: 'ACTIVE',
     subcategory: 'Sleeveless',
     silhouette: 'sleeveless',
@@ -552,8 +538,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-ac-shorts-01',
     name: 'Apex 2-in-1 Liner Training Shorts — Graphite',
     price: 4400,
-    gender: 'Men',
-    division: 'Activewear',
+    category: 'Activewear',
     tag: 'ACTIVE',
     subcategory: 'Shorts',
     silhouette: 'shorts',
@@ -575,8 +560,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-ac-pants-01',
     name: 'Velocity Tapered Track Joggers — Midnight',
     price: 5800,
-    gender: 'Men',
-    division: 'Activewear',
+    category: 'Activewear',
     tag: 'ACTIVE',
     subcategory: 'Pants',
     silhouette: 'cargo-pants',

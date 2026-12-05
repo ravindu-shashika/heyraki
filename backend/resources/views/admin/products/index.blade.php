@@ -30,12 +30,14 @@
                 <th class="px-5 py-3">Product</th>
                 <th class="px-5 py-3">Brand</th>
                 <th class="px-5 py-3">Price</th>
+                <th class="px-5 py-3">Stock</th>
                 <th class="px-5 py-3">Status</th>
                 <th class="px-5 py-3 text-right">Actions</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($products as $product)
+                @php $sizeStocks = $product->normalizedSizeStocks(); @endphp
                 <tr class="border-t border-zinc-100 hover:bg-zinc-50/70">
                     <td class="px-5 py-3">
                         <div class="flex items-center gap-3">
@@ -48,6 +50,18 @@
                     </td>
                     <td class="px-5 py-3">{{ $product->brand?->name }}</td>
                     <td class="px-5 py-3 font-mono">{{ $product->formattedPrice() }}</td>
+                    <td class="px-5 py-3">
+                        <p class="font-semibold tabular-nums {{ $product->totalStock() === 0 ? 'text-rose-600' : 'text-zinc-950' }}">
+                            {{ $product->totalStock() }}
+                        </p>
+                        @if ($sizeStocks !== [])
+                            <p class="mt-0.5 text-[11px] text-zinc-500 leading-snug">
+                                @foreach ($sizeStocks as $size => $qty)
+                                    <span class="inline-block mr-1.5">{{ $size }}:{{ $qty }}</span>
+                                @endforeach
+                            </p>
+                        @endif
+                    </td>
                     <td class="px-5 py-3">{{ $product->is_active ? 'Active' : 'Hidden' }}</td>
                     <td class="px-5 py-3 text-right">
                         @include('admin.partials.action-buttons', [
@@ -59,7 +73,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5" class="px-5 py-10 text-center text-zinc-500">No products yet.</td>
+                    <td colspan="6" class="px-5 py-10 text-center text-zinc-500">No products yet.</td>
                 </tr>
             @endforelse
         </tbody>

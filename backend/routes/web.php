@@ -7,6 +7,9 @@ use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Admin\StoreController as AdminStoreController;
+use App\Http\Controllers\Admin\SubcategoryController as AdminSubcategoryController;
+use App\Http\Controllers\Admin\TeamwearController as AdminTeamwearController;
 use App\Http\Middleware\AdminAuthenticate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
@@ -100,6 +103,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::resource('brands', AdminBrandController::class)->except(['show']);
         Route::resource('categories', AdminCategoryController::class)->except(['show']);
+        Route::resource('subcategories', AdminSubcategoryController::class)->except(['show']);
+        Route::resource('stores', AdminStoreController::class)->except(['show']);
+        Route::resource('teamwear', AdminTeamwearController::class)->except(['show']);
         Route::resource('products', AdminProductController::class)->except(['show']);
         Route::delete('products/{product}/images/{image}', [AdminProductController::class, 'destroyImage'])
             ->name('products.images.destroy');

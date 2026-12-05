@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Store;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -15,7 +16,7 @@ class ApiOrderTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_can_place_cod_order_and_fetch_receipt(): void
+    public function test_can_place_whatsapp_order_and_fetch_receipt(): void
     {
         Mail::fake();
 
@@ -39,7 +40,7 @@ class ApiOrderTest extends TestCase
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.payment_method', 'cod')
+            ->assertJsonPath('data.payment_method', 'whatsapp')
             ->assertJsonPath('data.status', 'pending')
             ->assertJsonPath('data.total', 9000);
 
@@ -47,7 +48,7 @@ class ApiOrderTest extends TestCase
         $this->assertDatabaseHas('orders', [
             'id' => $orderId,
             'customer_email' => 'ravin@example.com',
-            'payment_method' => 'cod',
+            'payment_method' => 'whatsapp',
         ]);
         $this->assertDatabaseHas('order_items', [
             'order_id' => $orderId,
@@ -57,6 +58,10 @@ class ApiOrderTest extends TestCase
         ]);
 
         Mail::assertSent(OrderPlacedMail::class);
+
+        $product->refresh();
+        $this->assertSame(8, $product->sizeStock('L'));
+        $this->assertSame(18, $product->totalStock());
 
         $this->getJson('/api/orders/'.$orderId)
             ->assertOk()
@@ -89,6 +94,32 @@ class ApiOrderTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_order_rejects_when_quantity_exceeds_size_stock(): void
+    {
+        Mail::fake();
+        $product = $this->makeProduct();
+
+        $this->postJson('/api/orders', [
+            'first_name' => 'Ravin',
+            'last_name' => 'Test',
+            'email' => 'ravin@example.com',
+            'phone' => '0771234567',
+            'address' => '12 Main St',
+            'city' => 'Colombo',
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'size' => 'L',
+                    'quantity' => 11,
+                ],
+            ],
+        ])->assertStatus(422);
+
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(10, $product->fresh()->sizeStock('L'));
+        Mail::assertNothingSent();
+    }
+
     public function test_order_validation_requires_customer_fields(): void
     {
         $this->postJson('/api/orders', [
@@ -105,23 +136,16 @@ class ApiOrderTest extends TestCase
             'is_active' => true,
         ]);
 
-        $gender = Category::query()->create([
-            'name' => 'Mens',
-            'slug' => 'mens',
-            'type' => 'gender',
-            'sort_order' => 1,
-            'is_active' => true,
-        ]);
-        $division = Category::query()->create([
-            'parent_id' => $gender->id,
+        $category = Category::query()->create([
             'name' => 'Streetwear',
             'slug' => 'streetwear',
-            'type' => 'division',
+            'type' => 'category',
             'sort_order' => 1,
             'is_active' => true,
+            'parent_id' => null,
         ]);
         $sub = Category::query()->create([
-            'parent_id' => $division->id,
+            'parent_id' => $category->id,
             'name' => 'Tees',
             'slug' => 'tees',
             'type' => 'subcategory',
@@ -129,16 +153,23 @@ class ApiOrderTest extends TestCase
             'is_active' => true,
         ]);
 
-        return Product::query()->create([
+        $product = Product::query()->create([
             'brand_id' => $brand->id,
             'category_id' => $sub->id,
             'name' => 'Box Fit Tee',
             'slug' => 'box-fit-tee',
             'price' => 4500,
-            'sizes' => ['M', 'L', 'XL'],
-            'stock' => 20,
+            'size_stocks' => ['M' => 5, 'L' => 10, 'XL' => 5],
             'is_active' => true,
             'is_featured' => true,
         ]);
+
+        $online = Store::query()->online()->firstOrFail();
+        $product->syncStoreStocks([
+            $online->id => ['M' => 5, 'L' => 10, 'XL' => 5],
+        ], ['M', 'L', 'XL']);
+
+        return $product->fresh();
     }
 }
+

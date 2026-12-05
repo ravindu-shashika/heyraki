@@ -11,17 +11,17 @@ class CategoryController extends Controller
 {
     public function index(): AnonymousResourceCollection
     {
-        $genders = Category::query()
+        $categories = Category::query()
             ->with([
-                'children' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')->with([
-                    'children' => fn ($c) => $c->where('is_active', true)->orderBy('sort_order'),
-                ]),
+                'children' => fn ($q) => $q->where('type', 'subcategory')
+                    ->where('is_active', true)
+                    ->orderBy('sort_order'),
             ])
-            ->where('type', 'gender')
+            ->where('type', 'category')
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->get();
 
-        return CategoryResource::collection($genders);
+        return CategoryResource::collection($categories);
     }
 }

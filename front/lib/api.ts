@@ -12,11 +12,30 @@ export type ApiBanner = {
   sort_order: number;
 };
 
+export type ApiTeamwearItem = {
+  id: number;
+  name: string;
+  slug: string;
+  summary: string | null;
+  description: string | null;
+  image_url: string | null;
+  fabric_details: string | null;
+  gsm: string | null;
+  fit: string | null;
+  base_price: number | null;
+  formatted_base_price: string | null;
+  min_quantity: number;
+  available_sizes: string[];
+  color_options: string[];
+  lead_time_days: number | null;
+  sort_order: number;
+};
+
 export type ApiCategory = {
   id: number;
   name: string;
   slug: string;
-  type: 'gender' | 'division' | 'subcategory' | string;
+  type: 'category' | 'subcategory' | string;
   parent_id: number | null;
   sort_order: number;
   children?: ApiCategory[];
@@ -45,6 +64,16 @@ export type ApiProduct = {
   secondary_color: string | null;
   accent_color: string | null;
   sizes: string[];
+  size_stocks?: Record<string, number>;
+  online_size_stocks?: Record<string, number>;
+  store_stocks?: Array<{
+    store_id: number;
+    store_name: string;
+    city?: string | null;
+    address?: string | null;
+    is_online: boolean;
+    sizes: Record<string, number>;
+  }>;
   stock: number;
   drop_label: string | null;
   series_label: string | null;
@@ -55,12 +84,10 @@ export type ApiProduct = {
     id: number;
     name: string;
     slug: string;
-    division?: { id: number; name: string; slug: string } | null;
-    gender?: { id: number; name: string; slug: string } | null;
+    parent?: { id: number; name: string; slug: string } | null;
   } | null;
   images?: ApiProductImage[];
-  gender?: string | null;
-  division?: string | null;
+  parent_category?: string | null;
   subcategory?: string | null;
   availableSizes?: string[];
   fabricDetails?: string | null;
@@ -166,6 +193,11 @@ export async function fetchCategories() {
 export async function fetchBanners(placement?: string) {
   const suffix = placement ? `?placement=${encodeURIComponent(placement)}` : '';
   const json = await apiFetch<ApiBanner[] | { data: ApiBanner[] }>(`/banners${suffix}`);
+  return unwrapList(json);
+}
+
+export async function fetchTeamwear() {
+  const json = await apiFetch<ApiTeamwearItem[] | { data: ApiTeamwearItem[] }>('/teamwear');
   return unwrapList(json);
 }
 

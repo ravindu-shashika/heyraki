@@ -59,7 +59,7 @@ Base: `http://127.0.0.1:8000/api`
 |--------|------|---------|
 | GET | `/health` | Health check |
 | GET | `/banners?placement=` | Active banners |
-| GET | `/categories` | Gender → division → subcategory tree |
+| GET | `/categories` | Category → subcategory tree |
 | GET | `/brands` | Active brands |
 | GET | `/products` | Catalog |
 | GET | `/products/{slug}` | Product detail + images |

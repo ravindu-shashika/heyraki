@@ -1,7 +1,5 @@
 import type { ApiCategory, ApiProduct } from '@/lib/api';
 import type {
-  DivisionCategory,
-  GenderCategory,
   GarmentSilhouette,
   Product,
   SizeOption,
@@ -11,6 +9,12 @@ const ALL_SIZES: SizeOption[] = ['XS', 'S', 'M', 'L', 'XL', '2XL'];
 
 function asSizeOptions(sizes: string[] | undefined): SizeOption[] {
   return (sizes || []).filter((s): s is SizeOption => ALL_SIZES.includes(s as SizeOption));
+}
+
+function asSizeStockMap(raw?: Record<string, number> | null): Partial<Record<SizeOption, number>> {
+  return Object.fromEntries(
+    Object.entries(raw || {}).filter(([size]) => ALL_SIZES.includes(size as SizeOption))
+  ) as Partial<Record<SizeOption, number>>;
 }
 
 function guessSilhouette(
@@ -30,10 +34,14 @@ function guessSilhouette(
 }
 
 export function mapApiProduct(p: ApiProduct): Product {
-  const gender = (p.gender || p.category?.gender?.name || 'Men') as GenderCategory;
-  const division = (p.division || p.category?.division?.name || 'Streetwear') as DivisionCategory;
+  const category =
+    p.parent_category ||
+    p.category?.parent?.name ||
+    'Streetwear';
   const subcategory = p.subcategory || p.category?.name || 'Shirts';
   const tag = (p.tag === 'ACTIVE' || p.tag === 'LIMITED' || p.tag === 'STREET' ? p.tag : 'STREET') as Product['tag'];
+  const onlineSizeStocks = asSizeStockMap(p.online_size_stocks);
+  const sizeStocks = asSizeStockMap(p.size_stocks);
 
   return {
     id: String(p.id),
@@ -41,8 +49,7 @@ export function mapApiProduct(p: ApiProduct): Product {
     slug: p.slug,
     name: p.name,
     price: p.price,
-    gender,
-    division,
+    category,
     tag,
     subcategory,
     silhouette: guessSilhouette(p.name, subcategory, tag),
@@ -50,7 +57,14 @@ export function mapApiProduct(p: ApiProduct): Product {
     fabricDetails: p.fabric_details || p.fabricDetails || '',
     gsm: p.gsm || '',
     fit: p.fit || '',
-    availableSizes: asSizeOptions(p.availableSizes || p.sizes),
+    availableSizes: asSizeOptions(
+      p.availableSizes ||
+        Object.entries(onlineSizeStocks)
+          .filter(([, qty]) => (qty || 0) > 0)
+          .map(([size]) => size)
+    ),
+    sizeStocks,
+    onlineSizeStocks,
     primaryColor: p.primary_color || p.primaryColor || '#18181B',
     secondaryColor: p.secondary_color || p.secondaryColor || '#27272A',
     accentColor: p.accent_color || p.accentColor || '#E11D48',
@@ -58,7 +72,14 @@ export function mapApiProduct(p: ApiProduct): Product {
     graphicCode: (p.name.split('—')[0] || p.brand?.name || 'HEYRAKI').trim().slice(0, 14).toUpperCase(),
     dropId: p.drop_label || undefined,
     seriesId: p.series_label || undefined,
-    storeStock: { colomboFlagship: p.stock || 0, kandyCityCentre: 0, galleFortStudio: 0 },
+    storeStocks: (p.store_stocks || []).map((row) => ({
+      storeId: row.store_id,
+      storeName: row.store_name,
+      city: row.city,
+      address: row.address,
+      isOnline: row.is_online,
+      sizes: asSizeStockMap(row.sizes),
+    })),
     imageUrl: p.image_url,
     images: (p.images || []).map((img) => ({
       id: img.id,
@@ -71,16 +92,12 @@ export function mapApiProduct(p: ApiProduct): Product {
 
 export function mapApiTaxonomy(categories: ApiCategory[]) {
   return categories
-    .filter((g) => g.type === 'gender')
-    .map((gender) => ({
-      gender: gender.name as GenderCategory,
-      slug: gender.slug,
-      divisions: (gender.children || [])
-        .filter((d) => d.type === 'division')
-        .map((division) => ({
-          name: division.name as 'Streetwear' | 'Activewear',
-          slug: division.slug,
-          subcategories: (division.children || []).map((s) => s.name),
-        })),
+    .filter((c) => c.type === 'category')
+    .map((category) => ({
+      name: category.name,
+      slug: category.slug,
+      subcategories: (category.children || [])
+        .filter((s) => s.type === 'subcategory')
+        .map((s) => s.name),
     }));
 }
