@@ -7,13 +7,6 @@ use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
-use App\Http\Controllers\Store\CartController;
-use App\Http\Controllers\Store\CheckoutController;
-use App\Http\Controllers\Store\HomeController;
-use App\Http\Controllers\Store\PageController;
-use App\Http\Controllers\Store\ProductController;
-use App\Http\Controllers\Store\ShopController;
-use App\Http\Controllers\Store\WishlistController;
 use App\Http\Middleware\AdminAuthenticate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
@@ -41,14 +34,12 @@ $storageLink = function () {
         $notes[] = 'public/storage already exists.';
     }
 
-    // Keep a .gitignore so deploy tools don't wipe uploads
     $gitignore = $publicStorage.DIRECTORY_SEPARATOR.'.gitignore';
     if (! is_file($gitignore)) {
         file_put_contents($gitignore, "*\n!.gitignore\n");
         $notes[] = 'Wrote public/storage/.gitignore';
     }
 
-    // Copy any older files from storage/app/public → public/storage
     if (is_dir($legacyStorage)) {
         $copied = 0;
         $iterator = new RecursiveIteratorIterator(
@@ -83,34 +74,14 @@ $storageLink = function () {
         ->header('Content-Type', 'text/plain; charset=UTF-8');
 };
 
-// Production (app in /api):
-// https://heyraki.newgenideas.com/api/config-clear
-// https://heyraki.newgenideas.com/api/storage-link
+// Host helpers (no cPanel terminal)
 Route::get('/config-clear', $clearConfigCache);
 Route::get('/api/config-clear', $clearConfigCache);
 Route::get('/storage-link', $storageLink);
 Route::get('/api/storage-link', $storageLink);
 
-Route::get('/', [HomeController::class, 'index'])->name('home');
-Route::get('/shop', [ShopController::class, 'index'])->name('shop');
-Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');
-
-Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
-Route::post('/cart', [CartController::class, 'store'])->name('cart.store');
-Route::patch('/cart', [CartController::class, 'update'])->name('cart.update');
-Route::delete('/cart', [CartController::class, 'destroy'])->name('cart.destroy');
-
-Route::get('/checkout', [CheckoutController::class, 'show'])->name('checkout.show');
-Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
-Route::get('/order/{order}', [CheckoutController::class, 'thankYou'])->name('checkout.thankyou');
-
-Route::get('/wishlist', [WishlistController::class, 'index'])->name('wishlist.index');
-Route::post('/wishlist/toggle', [WishlistController::class, 'toggle'])->name('wishlist.toggle');
-
-Route::get('/about', [PageController::class, 'about'])->name('about');
-Route::get('/teamwear', [PageController::class, 'teamwear'])->name('teamwear');
-Route::get('/contact', [PageController::class, 'contact'])->name('contact');
-Route::post('/contact', [PageController::class, 'contactSubmit'])->name('contact.submit');
+// API-only backend: send root to admin login
+Route::get('/', fn () => redirect()->route('admin.login'));
 
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');

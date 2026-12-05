@@ -47,10 +47,6 @@
                 <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.orders.*') ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300 hover:bg-white/10 hover:text-white' }}" href="{{ route('admin.orders.index') }}">
                     <span class="w-5 text-center opacity-70">⬡</span> Orders
                 </a>
-
-                <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-zinc-300 hover:bg-white/10 hover:text-white mt-4" href="{{ route('home') }}" target="_blank">
-                    <span class="w-5 text-center opacity-70">↗</span> View storefront
-                </a>
             </nav>
 
             <div class="p-4 border-t border-white/10">
@@ -80,7 +76,6 @@
                     </div>
                     <div class="flex items-center gap-2 sm:gap-3 shrink-0">
                         <a href="{{ route('admin.products.create') }}" class="hidden sm:inline-flex px-3.5 py-2 rounded-xl bg-zinc-950 text-white text-xs font-bold hover:bg-zinc-800">+ Product</a>
-                        <a href="{{ route('home') }}" target="_blank" class="inline-flex px-3.5 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-bold hover:border-zinc-900">Store</a>
                     </div>
                 </div>
             </header>
