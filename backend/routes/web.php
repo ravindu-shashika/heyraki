@@ -12,20 +12,20 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
 /*
-| Production lives in the /api folder, e.g. APP_URL=https://heyraki.newgenideas.com/api
-| Local uses APP_URL=http://127.0.0.1:8000 (no path prefix).
-|
-| API JSON:   /api/categories          (local: prefix "api"; prod folder: no second api)
-| Admin UI:   /admin/login             (local)
-|             /api/admin/login         (production subdirectory)
+| Admin / helpers: /admin/login, /config-clear
+| Production browser URLs (APP_URL=…/api + index.php base path):
+|   Admin  → https://heyraki.newgenideas.com/api/admin/login
+|   API    → https://heyraki.newgenideas.com/api/api/...   (separate apiPrefix)
 */
-$subdir = trim((string) parse_url((string) config('app.url'), PHP_URL_PATH), '/');
-$adminPrefix = $subdir !== '' ? $subdir.'/admin' : 'admin';
 
 $clearConfigCache = function () {
-    Artisan::call('config:clear');
+    $notes = [];
+    foreach (['config:clear', 'route:clear', 'view:clear'] as $cmd) {
+        Artisan::call($cmd);
+        $notes[] = $cmd.': '.(trim(Artisan::output()) ?: 'ok');
+    }
 
-    return response(trim(Artisan::output()) ?: 'Configuration cache cleared successfully.', 200)
+    return response(implode("\n", $notes), 200)
         ->header('Content-Type', 'text/plain; charset=UTF-8');
 };
 
@@ -84,19 +84,13 @@ $storageLink = function () {
         ->header('Content-Type', 'text/plain; charset=UTF-8');
 };
 
-// Host helpers (no cPanel terminal)
+// Host helpers (browser URLs: /api/config-clear on production)
 Route::get('/config-clear', $clearConfigCache);
-Route::get('/api/config-clear', $clearConfigCache);
 Route::get('/storage-link', $storageLink);
-Route::get('/api/storage-link', $storageLink);
 
-// Root → admin login (local `/` and production `/api`)
 Route::get('/', fn () => redirect()->route('admin.login'));
-if ($subdir !== '') {
-    Route::get('/'.$subdir, fn () => redirect()->route('admin.login'));
-}
 
-Route::prefix($adminPrefix)->name('admin.')->group(function () {
+Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AdminAuthController::class, 'login'])->name('login.submit');
 

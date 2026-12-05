@@ -56,7 +56,7 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
         run: |
-          export NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:-https://heyraki.newgenideas.com/api}"
+          export NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:-https://heyraki.newgenideas.com/api/api}"
           echo "Building with NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL"
           npm run build
 

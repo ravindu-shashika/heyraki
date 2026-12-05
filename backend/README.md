@@ -67,7 +67,8 @@ Base: `http://127.0.0.1:8000/api`
 | GET | `/orders/{id}` | Order receipt |
 
 CORS: `CORS_ALLOWED_ORIGINS` in `.env`.  
-Front: `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api`
+Front local: `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api`  
+Front prod: `NEXT_PUBLIC_API_URL=https://heyraki.newgenideas.com/api/api`
 
 ## CI/CD
 

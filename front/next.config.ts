@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'heyraki.newgenideas.com',
         port: '',
-        pathname: '/api/storage/**',
+        pathname: '/api/**',
       },
     ],
   },

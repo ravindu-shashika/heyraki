@@ -5,6 +5,18 @@ use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
 
+/*
+| cPanel: app lives in …/api/public.
+| Base path /api so:
+|   Admin → /api/admin/login     (web: admin/login)
+|   API   → /api/api/categories  (apiPrefix: api)
+*/
+$publicDir = str_replace('\\', '/', __DIR__);
+if (str_ends_with($publicDir, '/api/public')) {
+    $_SERVER['SCRIPT_NAME'] = '/api/index.php';
+    $_SERVER['PHP_SELF'] = '/api/index.php';
+}
+
 // Determine if the application is in maintenance mode...
 if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php')) {
     require $maintenance;

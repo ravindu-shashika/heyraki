@@ -14,10 +14,10 @@ Backend folder on cPanel: `…/heyraki.newgenideas.com/api/`
 
 | | Local | Production |
 |--|-------|------------|
-| API | `http://127.0.0.1:8000/api/categories` | `https://heyraki.newgenideas.com/api/categories` (not `/api/api`) |
+| API | `http://127.0.0.1:8000/api/categories` | `https://heyraki.newgenideas.com/api/api/categories` |
 | Admin | `http://127.0.0.1:8000/admin/login` | `https://heyraki.newgenideas.com/api/admin/login` |
 
-When `APP_URL=…/api`, Laravel drops the extra route prefix so the folder `/api` + routes = one `/api/…` (avoids `/api/api/…`).
+Production: folder `/api` + Laravel API prefix `/api` → **`/api/api/...`**. Admin stays **`/api/admin/...`**.
 
 ## GitHub secrets
 
@@ -26,7 +26,7 @@ When `APP_URL=…/api`, Laravel drops the extra route prefix so the folder `/api
 | `FTP_SERVER` | cPanel FTP host |
 | `FTP_USERNAME` | FTP user |
 | `FTP_PASSWORD` | FTP password |
-| `NEXT_PUBLIC_API_URL` | optional — defaults to `https://heyraki.newgenideas.com/api` |
+| `NEXT_PUBLIC_API_URL` | optional — defaults to `https://heyraki.newgenideas.com/api/api` |
 
 ## One-time server `.env` (File Manager)
 
@@ -60,5 +60,6 @@ Repeat only when dependencies change (`composer.lock`).
 
 ## Smoke test
 
-- `https://heyraki.newgenideas.com/api/health`
-- `https://heyraki.newgenideas.com/api/categories`
+- `https://heyraki.newgenideas.com/api/api/health`
+- `https://heyraki.newgenideas.com/api/api/categories`
+- `https://heyraki.newgenideas.com/api/admin/login`
