@@ -43,7 +43,19 @@
     </div>
     <div>
         <label class="text-xs font-bold">Image</label>
-        <input type="file" name="image" accept="image/*" class="mt-1 block w-full text-sm">
+        <label
+            class="mt-2 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50 hover:border-zinc-900 px-5 py-8 cursor-pointer text-center transition"
+        >
+            <span class="text-sm font-extrabold text-zinc-950">Choose banner image</span>
+            <span class="inline-flex flex-col items-center gap-0.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
+                <span class="text-[11px] font-bold uppercase tracking-wider">Recommended size by placement</span>
+                <span class="text-xs font-semibold tabular-nums">hero → <strong>1200 × 1500</strong> (4:5)</span>
+                <span class="text-xs font-semibold tabular-nums">home_secondary → <strong>1600 × 1000</strong> (16:10)</span>
+                <span class="text-xs font-semibold tabular-nums">announcement → <strong>1600 × 400</strong> (wide)</span>
+            </span>
+            <span class="text-[11px] text-zinc-500">JPG / PNG / WebP · max 4 MB · web + mobile</span>
+            <input type="file" name="image" accept="image/*" class="mt-1 block w-full max-w-xs text-sm">
+        </label>
         @if ($banner->imageUrl())
             <img src="{{ $banner->imageUrl() }}" alt="" class="mt-3 rounded-xl max-h-40 object-cover">
         @endif

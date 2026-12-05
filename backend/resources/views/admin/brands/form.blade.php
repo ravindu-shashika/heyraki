@@ -11,7 +11,18 @@
     </div>
     <div>
         <label class="text-xs font-bold">Logo</label>
-        <input type="file" name="logo" accept="image/*" class="mt-1 block w-full text-sm">
+        <label
+            class="mt-2 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50 hover:border-zinc-900 px-5 py-8 cursor-pointer text-center transition"
+        >
+            <span class="text-sm font-extrabold text-zinc-950">Choose brand logo</span>
+            <span class="inline-flex flex-col items-center gap-0.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
+                <span class="text-[11px] font-bold uppercase tracking-wider">Recommended size</span>
+                <span class="text-sm font-extrabold tabular-nums">512 × 512 px</span>
+                <span class="text-[11px] text-amber-800">Square PNG (transparent) · web + mobile</span>
+            </span>
+            <span class="text-[11px] text-zinc-500">PNG / JPG / WebP · max 2 MB</span>
+            <input type="file" name="logo" accept="image/*" class="mt-1 block w-full max-w-xs text-sm">
+        </label>
         @if ($brand->logoUrl())
             <img src="{{ $brand->logoUrl() }}" alt="" class="mt-2 h-12">
         @endif

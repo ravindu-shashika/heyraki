@@ -149,7 +149,12 @@
             </span>
             <span class="space-y-1">
                 <span class="block text-sm font-extrabold text-zinc-950">Choose images to upload</span>
-                <span class="block text-xs text-zinc-500">Click here or drag & drop JPG, PNG, WebP (multiple allowed)</span>
+                <span class="block text-xs text-zinc-500">Click or drag & drop · JPG / PNG / WebP · max 4 MB each</span>
+            </span>
+            <span class="inline-flex flex-col items-center gap-1 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
+                <span class="text-[11px] font-bold uppercase tracking-wider">Recommended size</span>
+                <span class="text-sm font-extrabold tabular-nums">1600 × 2000 px</span>
+                <span class="text-[11px] text-amber-800">Aspect 4:5 (portrait) · web + mobile</span>
             </span>
             <span class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-950 text-white text-xs font-bold">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -167,7 +172,7 @@
                 class="absolute inset-0 opacity-0 cursor-pointer"
             >
         </label>
-        <p class="text-xs text-zinc-500 mt-2">First new upload becomes the main image if none is set yet.</p>
+        <p class="text-xs text-zinc-500 mt-2">Best: <strong>1600×2000</strong> (4:5). Min 800×1000. Subject centered — edges may crop on mobile. First new upload becomes main if none is set.</p>
         <div id="product-image-previews" class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 hidden"></div>
     </div>
 
