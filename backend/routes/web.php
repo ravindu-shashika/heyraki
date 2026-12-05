@@ -11,6 +11,17 @@ use App\Http\Middleware\AdminAuthenticate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
+/*
+| Production lives in the /api folder, e.g. APP_URL=https://heyraki.newgenideas.com/api
+| Local uses APP_URL=http://127.0.0.1:8000 (no path prefix).
+|
+| API JSON:   /api/categories          (local: prefix "api"; prod folder: no second api)
+| Admin UI:   /admin/login             (local)
+|             /api/admin/login         (production subdirectory)
+*/
+$subdir = trim((string) parse_url((string) config('app.url'), PHP_URL_PATH), '/');
+$adminPrefix = $subdir !== '' ? $subdir.'/admin' : 'admin';
+
 $clearConfigCache = function () {
     Artisan::call('config:clear');
 
@@ -19,7 +30,6 @@ $clearConfigCache = function () {
 };
 
 $storageLink = function () {
-    // Hosts often disable symlink() — store files in public/storage as a real folder.
     $publicStorage = public_path('storage');
     $legacyStorage = storage_path('app/public');
     $notes = [];
@@ -80,10 +90,13 @@ Route::get('/api/config-clear', $clearConfigCache);
 Route::get('/storage-link', $storageLink);
 Route::get('/api/storage-link', $storageLink);
 
-// API-only backend: send root to admin login
+// Root → admin login (local `/` and production `/api`)
 Route::get('/', fn () => redirect()->route('admin.login'));
+if ($subdir !== '') {
+    Route::get('/'.$subdir, fn () => redirect()->route('admin.login'));
+}
 
-Route::prefix('admin')->name('admin.')->group(function () {
+Route::prefix($adminPrefix)->name('admin.')->group(function () {
     Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AdminAuthController::class, 'login'])->name('login.submit');
 

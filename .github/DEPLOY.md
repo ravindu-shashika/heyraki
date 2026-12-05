@@ -9,9 +9,15 @@ CI builds Vite assets and uploads the Laravel app over FTPS. **`vendor/` is not 
 
 ## Production URLs
 
-| Local | Production |
-|-------|------------|
-| `http://127.0.0.1:8000/api/categories` | `https://heyraki.newgenideas.com/api/categories` |
+Backend folder on cPanel: `…/heyraki.newgenideas.com/api/`  
+`APP_URL` must be `https://heyraki.newgenideas.com/api`
+
+| | Local | Production |
+|--|-------|------------|
+| API | `http://127.0.0.1:8000/api/categories` | `https://heyraki.newgenideas.com/api/categories` (not `/api/api`) |
+| Admin | `http://127.0.0.1:8000/admin/login` | `https://heyraki.newgenideas.com/api/admin/login` |
+
+When `APP_URL=…/api`, Laravel drops the extra route prefix so the folder `/api` + routes = one `/api/…` (avoids `/api/api/…`).
 
 ## GitHub secrets
 
