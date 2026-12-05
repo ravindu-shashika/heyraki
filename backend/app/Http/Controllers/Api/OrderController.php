@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\AuthenticateMember;
 use App\Http\Resources\OrderResource;
 use App\Mail\OrderPlacedMail;
 use App\Models\Order;
@@ -30,7 +31,9 @@ class OrderController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10'],
         ]);
 
-        $order = DB::transaction(function () use ($data) {
+        $member = AuthenticateMember::resolveMember($request);
+
+        $order = DB::transaction(function () use ($data, $member) {
             $lineItems = [];
             $subtotal = 0;
 
@@ -62,6 +65,7 @@ class OrderController extends Controller
             }
 
             $order = Order::query()->create([
+                'member_id' => $member?->id,
                 'order_number' => 'HRK-'.now()->format('Ymd').'-'.strtoupper(substr(uniqid(), -5)),
                 'customer_first_name' => $data['first_name'],
                 'customer_last_name' => $data['last_name'],

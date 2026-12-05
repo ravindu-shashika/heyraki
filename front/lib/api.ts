@@ -212,16 +212,68 @@ export type ApiOrder = {
     unit_price: number;
     line_total: number;
   }>;
+  created_at?: string | null;
 };
 
+export type ApiMember = {
+  id: number;
+  name: string;
+  email: string;
+  phone: string;
+  whatsapp: string;
+  created_at?: string | null;
+};
+
+export type MemberAuthResponse = {
+  token: string;
+  member: ApiMember;
+};
+
+export type RegisterMemberPayload = {
+  name: string;
+  email: string;
+  phone: string;
+  whatsapp: string;
+  password: string;
+  password_confirmation: string;
+};
+
+export type LoginMemberPayload = {
+  email: string;
+  password: string;
+};
+
+const MEMBER_TOKEN_KEY = 'heyraki_member_token';
+
+export function getMemberToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(MEMBER_TOKEN_KEY);
+}
+
+export function setMemberToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  if (!token) {
+    window.localStorage.removeItem(MEMBER_TOKEN_KEY);
+    return;
+  }
+  window.localStorage.setItem(MEMBER_TOKEN_KEY, token);
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+
+  const token = getMemberToken();
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
+    headers,
   });
 
   if (!res.ok) {
@@ -236,6 +288,10 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
       // ignore
     }
     throw new Error(message);
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
   }
 
   return res.json() as Promise<T>;
@@ -325,6 +381,44 @@ export async function placeOrder(payload: PlaceOrderPayload) {
     body: JSON.stringify(payload),
   });
   return unwrapOne(json);
+}
+
+export async function registerMember(payload: RegisterMemberPayload) {
+  const json = await apiFetch<MemberAuthResponse | { data: MemberAuthResponse }>('/members/register', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  const data = unwrapOne(json);
+  setMemberToken(data.token);
+  return data;
+}
+
+export async function loginMember(payload: LoginMemberPayload) {
+  const json = await apiFetch<MemberAuthResponse | { data: MemberAuthResponse }>('/members/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  const data = unwrapOne(json);
+  setMemberToken(data.token);
+  return data;
+}
+
+export async function logoutMember() {
+  try {
+    await apiFetch<{ message?: string }>('/members/logout', { method: 'POST' });
+  } finally {
+    setMemberToken(null);
+  }
+}
+
+export async function fetchMemberMe() {
+  const json = await apiFetch<ApiMember | { data: ApiMember }>('/members/me');
+  return unwrapOne(json);
+}
+
+export async function fetchMemberOrders() {
+  const json = await apiFetch<ApiOrder[] | { data: ApiOrder[] }>('/members/orders');
+  return unwrapList(json);
 }
 
 export { API_BASE };

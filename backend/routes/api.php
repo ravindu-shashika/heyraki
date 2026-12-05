@@ -3,11 +3,13 @@
 use App\Http\Controllers\Api\BannerController;
 use App\Http\Controllers\Api\BrandController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\MemberAuthController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\SchoolController;
 use App\Http\Controllers\Api\TeamwearController;
 use App\Http\Controllers\Api\TeamwearPreorderController;
+use App\Http\Middleware\AuthenticateMember;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['ok' => true, 'app' => config('app.name')]));
@@ -24,6 +26,15 @@ Route::get('/teamwear/{slug}', [TeamwearController::class, 'show']);
 Route::post('/teamwear-preorders', [TeamwearPreorderController::class, 'store']);
 Route::get('/teamwear-preorders/{token}', [TeamwearPreorderController::class, 'show']);
 Route::post('/teamwear-preorders/{token}/members', [TeamwearPreorderController::class, 'storeMember']);
+
+Route::post('/members/register', [MemberAuthController::class, 'register']);
+Route::post('/members/login', [MemberAuthController::class, 'login']);
+
+Route::middleware(AuthenticateMember::class)->group(function () {
+    Route::post('/members/logout', [MemberAuthController::class, 'logout']);
+    Route::get('/members/me', [MemberAuthController::class, 'me']);
+    Route::get('/members/orders', [MemberAuthController::class, 'orders']);
+});
 
 Route::post('/orders', [OrderController::class, 'store']);
 Route::get('/orders/{order}', [OrderController::class, 'show']);

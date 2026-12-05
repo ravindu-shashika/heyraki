@@ -59,6 +59,9 @@
                 <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.orders.*') ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300 hover:bg-white/10 hover:text-white' }}" href="{{ route('admin.orders.index') }}">
                     <span class="w-5 text-center opacity-70">⬡</span> Orders
                 </a>
+                <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.members.*') ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300 hover:bg-white/10 hover:text-white' }}" href="{{ route('admin.members.index') }}">
+                    <span class="w-5 text-center opacity-70">◉</span> Members
+                </a>
                 <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.preorders.*') ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-300 hover:bg-white/10 hover:text-white' }}" href="{{ route('admin.preorders.index') }}">
                     <span class="w-5 text-center opacity-70">▣</span> Preorders
                 </a>
