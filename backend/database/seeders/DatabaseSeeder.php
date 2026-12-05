@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\School;
 use App\Models\Store;
 use App\Models\TeamwearItem;
 use App\Models\User;
@@ -36,18 +37,33 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        $taxonomy = $this->seedTaxonomy();
+        [$taxonomy, $taxonomyKeepIds] = $this->seedTaxonomy();
         $stores = $this->seedStores();
         $this->seedBanners();
         $this->seedTeamwear();
         $this->seedProducts($brand, $taxonomy, $stores);
+        Category::query()->whereNotIn('id', $taxonomyKeepIds)->delete();
     }
 
     private function seedTeamwear(): void
     {
+        $royal = School::query()->updateOrCreate(
+            ['slug' => 'royal-college'],
+            ['name' => 'Royal College', 'sort_order' => 1, 'is_active' => true]
+        );
+        $visakha = School::query()->updateOrCreate(
+            ['slug' => 'visakha-vidyalaya'],
+            ['name' => 'Visakha Vidyalaya', 'sort_order' => 2, 'is_active' => true]
+        );
+        $ananda = School::query()->updateOrCreate(
+            ['slug' => 'ananda-college'],
+            ['name' => 'Ananda College', 'sort_order' => 3, 'is_active' => true]
+        );
+
         $packs = [
             [
                 'slug' => 'festival-crew-pack',
+                'school_id' => $royal->id,
                 'name' => 'Festival Crew Pack',
                 'summary' => 'Heavyweight event tees for stage + ground crew',
                 'description' => 'Custom-printed 280 GSM box-fit tees for festivals and multi-day events. Bulk preorder with shared artwork and size runs.',
@@ -63,6 +79,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'slug' => 'corporate-launch-tees',
+                'school_id' => $royal->id,
                 'name' => 'Corporate Launch Tees',
                 'summary' => 'Clean branded tees for product launches',
                 'description' => 'Premium 265 GSM tees with tonal embroidery or single-hit screen print. Ideal for launch crews and brand ambassadors.',
@@ -78,6 +95,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'slug' => 'athletic-club-kit',
+                'school_id' => $visakha->id,
                 'name' => 'Athletic Club Kit',
                 'summary' => 'AeroGrid performance tees for teams',
                 'description' => 'Moisture-wicking training tees with club marks. Sized for squads with optional number prints.',
@@ -91,12 +109,68 @@ class DatabaseSeeder extends Seeder
                 'lead_time_days' => 12,
                 'sort_order' => 3,
             ],
+            [
+                'slug' => 'house-colours-tee',
+                'school_id' => $visakha->id,
+                'name' => 'House Colours Tee',
+                'summary' => 'Inter-house event tees in school colours',
+                'description' => 'Durable day-event tees for sports meets and house competitions.',
+                'fabric_details' => '100% Cotton 260 GSM',
+                'gsm' => '260 GSM',
+                'fit' => 'Unisex Box Fit',
+                'base_price' => 2700,
+                'min_quantity' => 30,
+                'available_sizes' => ['S', 'M', 'L', 'XL', '2XL'],
+                'color_options' => ['Red', 'Blue', 'Green', 'Yellow'],
+                'lead_time_days' => 12,
+                'sort_order' => 4,
+            ],
+            [
+                'slug' => 'ananda-training-pack',
+                'school_id' => $ananda->id,
+                'name' => 'Training Squad Pack',
+                'summary' => 'Practice kits for cricket and athletics',
+                'description' => 'Breathable training tees sized for school squads with optional back numbers.',
+                'fabric_details' => 'Performance poly blend',
+                'gsm' => '180 GSM',
+                'fit' => 'Athletic Fit',
+                'base_price' => 3100,
+                'min_quantity' => 18,
+                'available_sizes' => ['S', 'M', 'L', 'XL'],
+                'color_options' => ['Maroon', 'Gold', 'White'],
+                'lead_time_days' => 14,
+                'sort_order' => 5,
+            ],
         ];
 
+        // Extra items so pagination (8/page) can be exercised on Royal
+        for ($i = 1; $i <= 6; $i++) {
+            $packs[] = [
+                'slug' => 'royal-extra-pack-'.$i,
+                'school_id' => $royal->id,
+                'name' => 'Royal Extra Pack '.$i,
+                'summary' => 'Additional school event tee option '.$i,
+                'description' => 'Seeded pack for pagination testing on the Teamwear grid.',
+                'fabric_details' => '100% Cotton',
+                'gsm' => '280 GSM',
+                'fit' => 'Box Fit',
+                'base_price' => 2500 + ($i * 100),
+                'min_quantity' => 12,
+                'available_sizes' => ['S', 'M', 'L', 'XL'],
+                'color_options' => ['Blue', 'Gold'],
+                'lead_time_days' => 10,
+                'sort_order' => 10 + $i,
+            ];
+        }
+
         foreach ($packs as $pack) {
+            $sizes = $pack['available_sizes'] ?? [];
             TeamwearItem::query()->updateOrCreate(
                 ['slug' => $pack['slug']],
-                array_merge($pack, ['is_active' => true])
+                array_merge($pack, [
+                    'is_active' => true,
+                    'size_chart' => $this->sampleTeeSizeChart($sizes),
+                ])
             );
         }
     }
@@ -161,49 +235,53 @@ class DatabaseSeeder extends Seeder
     {
         Category::query()->where('type', 'gender')->delete();
 
-        $streetwear = Category::query()->updateOrCreate(
-            ['slug' => 'category-streetwear'],
-            ['name' => 'Streetwear', 'type' => 'category', 'sort_order' => 1, 'is_active' => true, 'parent_id' => null]
+        $tops = Category::query()->updateOrCreate(
+            ['slug' => 'category-tops'],
+            ['name' => 'Tops', 'type' => 'category', 'sort_order' => 1, 'is_active' => true, 'parent_id' => null]
+        );
+
+        $bottoms = Category::query()->updateOrCreate(
+            ['slug' => 'category-bottoms'],
+            ['name' => 'Bottoms', 'type' => 'category', 'sort_order' => 2, 'is_active' => true, 'parent_id' => null]
         );
 
         $activewear = Category::query()->updateOrCreate(
             ['slug' => 'category-activewear'],
-            ['name' => 'Activewear', 'type' => 'category', 'sort_order' => 2, 'is_active' => true, 'parent_id' => null]
+            ['name' => 'Activewear', 'type' => 'category', 'sort_order' => 3, 'is_active' => true, 'parent_id' => null]
         );
 
-        $streetSubs = ['Shirts', 'Hoodies', 'Sweaters', 'Shorts', 'Pants'];
-        $activeSubs = ['GYM Shirt', 'Sleeveless', 'Shorts', 'Pants'];
+        $tree = [
+            'Tops' => ['T-Shirts', 'Shirts', 'Hoodies', 'Sweaters', 'Sleeveless'],
+            'Bottoms' => ['Pants', 'Shorts'],
+            'Activewear' => ['Gym Tees', 'Sleeveless', 'Shorts', 'Pants'],
+        ];
+        $parents = [
+            'Tops' => $tops,
+            'Bottoms' => $bottoms,
+            'Activewear' => $activewear,
+        ];
         $map = [];
+        $keepIds = [$tops->id, $bottoms->id, $activewear->id];
 
-        foreach ($streetSubs as $i => $name) {
-            $cat = Category::query()->updateOrCreate(
-                ['slug' => 'streetwear-'.Str::slug($name)],
-                [
-                    'name' => $name,
-                    'type' => 'subcategory',
-                    'sort_order' => $i + 1,
-                    'is_active' => true,
-                    'parent_id' => $streetwear->id,
-                ]
-            );
-            $map['Streetwear|'.$name] = $cat->id;
+        foreach ($tree as $parentName => $subs) {
+            $parent = $parents[$parentName];
+            foreach ($subs as $i => $name) {
+                $cat = Category::query()->updateOrCreate(
+                    ['slug' => Str::slug($parentName).'-'.Str::slug($name)],
+                    [
+                        'name' => $name,
+                        'type' => 'subcategory',
+                        'sort_order' => $i + 1,
+                        'is_active' => true,
+                        'parent_id' => $parent->id,
+                    ]
+                );
+                $map[$parentName.'|'.$name] = $cat->id;
+                $keepIds[] = $cat->id;
+            }
         }
 
-        foreach ($activeSubs as $i => $name) {
-            $cat = Category::query()->updateOrCreate(
-                ['slug' => 'activewear-'.Str::slug($name)],
-                [
-                    'name' => $name,
-                    'type' => 'subcategory',
-                    'sort_order' => $i + 1,
-                    'is_active' => true,
-                    'parent_id' => $activewear->id,
-                ]
-            );
-            $map['Activewear|'.$name] = $cat->id;
-        }
-
-        return $map;
+        return [$map, array_values(array_unique($keepIds))];
     }
 
     private function seedBanners(): void
@@ -216,7 +294,7 @@ class DatabaseSeeder extends Seeder
                 'subtitle' => null,
                 'body' => null,
                 'cta_label' => 'see more',
-                'cta_url' => '/shop?subcategory=Shirts',
+                'cta_url' => '/shop?subcategory=T-Shirts',
                 'image_path' => null,
                 'sort_order' => 1,
                 'is_active' => true,
@@ -274,6 +352,32 @@ class DatabaseSeeder extends Seeder
                 'is_active' => true,
             ]
         );
+
+        Banner::query()->updateOrCreate(
+            ['title' => 'School Kits Built to Last', 'placement' => 'teamwear'],
+            [
+                'subtitle' => 'Teamwear',
+                'body' => 'Custom packs for schools and squads — pick your school and preorder on WhatsApp.',
+                'cta_label' => 'Browse Schools',
+                'cta_url' => '/#teamwear',
+                'image_path' => $heroPath,
+                'sort_order' => 1,
+                'is_active' => true,
+            ]
+        );
+
+        Banner::query()->updateOrCreate(
+            ['title' => 'Event Packs for Your Crew', 'placement' => 'teamwear'],
+            [
+                'subtitle' => 'Bulk Preorder',
+                'body' => 'Minimum quantities, fabric specs, and lead times — request a pack today.',
+                'cta_label' => 'View Packs',
+                'cta_url' => '/#teamwear',
+                'image_path' => $heroPath,
+                'sort_order' => 2,
+                'is_active' => true,
+            ]
+        );
     }
 
     /**
@@ -286,8 +390,8 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Monolith Box-Fit Heavy Tee — Obsidian',
                 'price' => 3800,
-                'division' => 'Streetwear',
-                'subcategory' => 'Shirts',
+                'division' => 'Tops',
+                'subcategory' => 'T-Shirts',
                 'tag' => 'STREET',
                 'description' => 'Signature box-cut streetwear t-shirt crafted from 280 GSM combed single-jersey cotton. Features a thick 1.2-inch ribbed crew collar, dropped shoulders, and high-density chest typography.',
                 'fabric_details' => '100% Cotton (280 GSM Heavyweight Combed Ring-Spun Cotton). Pre-shrunk enzyme wash.',
@@ -306,8 +410,8 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Atelier Crest Acid-Wash Tee — Slate',
                 'price' => 4200,
-                'division' => 'Streetwear',
-                'subcategory' => 'Shirts',
+                'division' => 'Tops',
+                'subcategory' => 'T-Shirts',
                 'tag' => 'STREET',
                 'description' => 'Vintage mineral-washed oversized tee with tonal embroidery along the chest and architectural seam paneling across the shoulder blade.',
                 'fabric_details' => '100% Organic Cotton (265 GSM Custom Mineral Wash).',
@@ -326,8 +430,8 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Raw Stone Architectural Tee — Chalk',
                 'price' => 3500,
-                'division' => 'Streetwear',
-                'subcategory' => 'Shirts',
+                'division' => 'Tops',
+                'subcategory' => 'T-Shirts',
                 'tag' => 'STREET',
                 'description' => 'Clean off-white heavyweight daily essential t-shirt featuring micro-puff back print and reinforced double-needle hem stitching.',
                 'fabric_details' => '100% Cotton (280 GSM Unbleached Combed Jersey).',
@@ -346,8 +450,8 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'District 07 Puff-Ink Graphic Tee — Crimson',
                 'price' => 3900,
-                'division' => 'Streetwear',
-                'subcategory' => 'Shirts',
+                'division' => 'Tops',
+                'subcategory' => 'T-Shirts',
                 'tag' => 'LIMITED',
                 'description' => 'Limited release graphic back-print T-shirt featuring raised 3D puff-ink typography and breathable tropical heavyweight weave.',
                 'fabric_details' => '100% Cotton (275 GSM Custom Dyed Crimson Jersey).',
@@ -366,8 +470,8 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Pine Archive Heavy Rib-Collar Tee — Forest',
                 'price' => 3700,
-                'division' => 'Streetwear',
-                'subcategory' => 'Shirts',
+                'division' => 'Tops',
+                'subcategory' => 'T-Shirts',
                 'tag' => 'STREET',
                 'description' => 'Deep forest green heavyweight t-shirt with high-tension mock-neck rib collar and minimalist chest coordinates print.',
                 'fabric_details' => '100% Combed Ring-Spun Cotton (280 GSM).',
@@ -386,8 +490,8 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Cobalt Horizon Graphic Back-Print Tee — Navy',
                 'price' => 4100,
-                'division' => 'Streetwear',
-                'subcategory' => 'Shirts',
+                'division' => 'Tops',
+                'subcategory' => 'T-Shirts',
                 'tag' => 'STREET',
                 'description' => 'Oversized midnight navy street t-shirt featuring multi-layer plastisol architectural blueprint graphics across the back.',
                 'fabric_details' => '100% Cotton (275 GSM Heavy Single Jersey).',
@@ -406,8 +510,8 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Desert Sun Pigment-Dyed Pocket Tee — Mocha',
                 'price' => 3950,
-                'division' => 'Streetwear',
-                'subcategory' => 'Shirts',
+                'division' => 'Tops',
+                'subcategory' => 'T-Shirts',
                 'tag' => 'STREET',
                 'description' => 'Garment-dyed mocha brown t-shirt with reinforced utility chest pocket and vintage washed seam highs and lows.',
                 'fabric_details' => '100% Organic Cotton (265 GSM Pigment Dyed).',
@@ -426,8 +530,8 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Event Edition Custom Crew Jersey Tee — Onyx & Gold',
                 'price' => 3600,
-                'division' => 'Streetwear',
-                'subcategory' => 'Shirts',
+                'division' => 'Tops',
+                'subcategory' => 'T-Shirts',
                 'tag' => 'LIMITED',
                 'description' => 'Contrast trim event edition t-shirt engineered for festival crews, studio launches, and custom team drops.',
                 'fabric_details' => '100% Combed Pique Cotton (260 GSM Breathable Weave).',
@@ -447,7 +551,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'AeroGrid Pro Compression Gym T-Shirt — Cobalt',
                 'price' => 3600,
                 'division' => 'Activewear',
-                'subcategory' => 'GYM Shirt',
+                'subcategory' => 'Gym Tees',
                 'tag' => 'ACTIVE',
                 'description' => 'Ergonomic raglan-sleeve training t-shirt engineered with laser-mapped spinal ventilation zones and silver-ion anti-odor treatment.',
                 'fabric_details' => '88% Micro-Polyester, 12% Elastane AeroMesh (175 GSM).',
@@ -467,7 +571,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'StealthDry Seamless Gym T-Shirt — Carbon',
                 'price' => 3750,
                 'division' => 'Activewear',
-                'subcategory' => 'GYM Shirt',
+                'subcategory' => 'Gym Tees',
                 'tag' => 'ACTIVE',
                 'description' => 'Ultra-light seamless knit gym t-shirt with chest and underarm mesh zones designed for high-intensity training.',
                 'fabric_details' => '90% Polyamide Seamless Matrix, 10% Elastane (170 GSM).',
@@ -486,7 +590,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Concrete Territory Heavy Pullover Hoodie — Charcoal',
                 'price' => 7500,
-                'division' => 'Streetwear',
+                'division' => 'Tops',
                 'subcategory' => 'Hoodies',
                 'tag' => 'STREET',
                 'description' => 'Structured double-lined hood with zero-drawstring minimalist collar, kangaroo utility pocket, and 420 GSM loopback French terry body.',
@@ -506,7 +610,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Brutalist Crewneck Knit Sweater — Oatmeal',
                 'price' => 6400,
-                'division' => 'Streetwear',
+                'division' => 'Tops',
                 'subcategory' => 'Sweaters',
                 'tag' => 'STREET',
                 'description' => 'Heavy-gauge fisherman rib crewneck sweater with contrast saddle shoulders and woven lower-left spec label.',
@@ -526,7 +630,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Studio Loopback Heavy Shorts — Jet Black',
                 'price' => 4500,
-                'division' => 'Streetwear',
+                'division' => 'Bottoms',
                 'subcategory' => 'Shorts',
                 'tag' => 'STREET',
                 'description' => 'Above-the-knee heavyweight sweat shorts to pair with our 280 GSM box-fit tees, featuring deep zippered welt pockets.',
@@ -546,7 +650,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Tactical Ripstop 6-Pocket Cargo Pants — Olive',
                 'price' => 7900,
-                'division' => 'Streetwear',
+                'division' => 'Bottoms',
                 'subcategory' => 'Pants',
                 'tag' => 'STREET',
                 'description' => 'Wide-leg utility cargo trousers with pleated bellow pockets, adjustable ankle toggles, and reinforced knee panels.',
@@ -633,6 +737,11 @@ class DatabaseSeeder extends Seeder
 
             $slug = Str::slug($data['name']);
             $sizeStocks = $this->sizeStocksFrom($data['sizes'], (int) $data['stock']);
+            $sizeChart = in_array($data['subcategory'], ['T-Shirts', 'Shirts', 'Gym Tees'], true)
+                ? $this->sampleTeeSizeChart($data['sizes'])
+                : (in_array($data['subcategory'], ['Pants', 'Shorts'], true)
+                    ? $this->sampleBottomsSizeChart($data['sizes'])
+                    : null);
             $product = Product::query()->updateOrCreate(
                 ['slug' => $slug],
                 [
@@ -650,6 +759,7 @@ class DatabaseSeeder extends Seeder
                     'secondary_color' => $data['secondary_color'],
                     'accent_color' => $data['accent_color'],
                     'size_stocks' => $sizeStocks,
+                    'size_chart' => $sizeChart,
                     'drop_label' => $data['drop_label'],
                     'series_label' => $data['series_label'],
                     'is_active' => true,
@@ -720,6 +830,64 @@ SVG;
 
     /**
      * @param  list<string>  $sizes
+     * @return array{unit:string,measures:list<string>,rows:array<string,array<string,string>>}
+     */
+    private function sampleTeeSizeChart(array $sizes): array
+    {
+        $base = [
+            'XS' => ['Chest' => '38.0', 'Length' => '26.5', 'Shoulder' => '19.5', 'Sleeve' => '7.5'],
+            'S' => ['Chest' => '40.0', 'Length' => '27.5', 'Shoulder' => '20.5', 'Sleeve' => '8.0'],
+            'M' => ['Chest' => '42.5', 'Length' => '28.5', 'Shoulder' => '21.5', 'Sleeve' => '8.5'],
+            'L' => ['Chest' => '45.0', 'Length' => '29.5', 'Shoulder' => '22.5', 'Sleeve' => '9.0'],
+            'XL' => ['Chest' => '47.5', 'Length' => '30.5', 'Shoulder' => '23.5', 'Sleeve' => '9.5'],
+            '2XL' => ['Chest' => '50.0', 'Length' => '31.5', 'Shoulder' => '24.5', 'Sleeve' => '10.0'],
+        ];
+
+        $rows = [];
+        foreach ($sizes as $size) {
+            if (isset($base[$size])) {
+                $rows[$size] = $base[$size];
+            }
+        }
+
+        return [
+            'unit' => 'in',
+            'measures' => ['Chest', 'Length', 'Shoulder', 'Sleeve'],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $sizes
+     * @return array{unit:string,measures:list<string>,rows:array<string,array<string,string>>}
+     */
+    private function sampleBottomsSizeChart(array $sizes): array
+    {
+        $base = [
+            'XS' => ['Waist' => '28', 'Hip' => '36', 'Inseam' => '30'],
+            'S' => ['Waist' => '30', 'Hip' => '38', 'Inseam' => '30.5'],
+            'M' => ['Waist' => '32', 'Hip' => '40', 'Inseam' => '31'],
+            'L' => ['Waist' => '34', 'Hip' => '42', 'Inseam' => '31.5'],
+            'XL' => ['Waist' => '36', 'Hip' => '44', 'Inseam' => '32'],
+            '2XL' => ['Waist' => '38', 'Hip' => '46', 'Inseam' => '32.5'],
+        ];
+
+        $rows = [];
+        foreach ($sizes as $size) {
+            if (isset($base[$size])) {
+                $rows[$size] = $base[$size];
+            }
+        }
+
+        return [
+            'unit' => 'in',
+            'measures' => ['Waist', 'Hip', 'Inseam'],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $sizes
      * @return array<string, int>
      */
     private function sizeStocksFrom(array $sizes, int $total): array
@@ -740,3 +908,4 @@ SVG;
         return $out;
     }
 }
+

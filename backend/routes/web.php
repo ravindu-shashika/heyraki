@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\BannerController as AdminBannerController;
 use App\Http\Controllers\Admin\BrandController as AdminBrandController;
+use App\Http\Controllers\Admin\SchoolController as AdminSchoolController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\StoreController as AdminStoreController;
 use App\Http\Controllers\Admin\SubcategoryController as AdminSubcategoryController;
 use App\Http\Controllers\Admin\TeamwearController as AdminTeamwearController;
+use App\Http\Controllers\Admin\TeamwearPreorderController as AdminTeamwearPreorderController;
 use App\Http\Middleware\AdminAuthenticate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
@@ -91,6 +93,23 @@ $storageLink = function () {
 Route::get('/config-clear', $clearConfigCache);
 Route::get('/storage-link', $storageLink);
 
+// Member join lives on the Next storefront — redirect if someone hits Laravel
+Route::get('/teamwear/join', function (\Illuminate\Http\Request $request) {
+    $frontend = rtrim((string) config('app.frontend_url'), '/');
+    $app = rtrim((string) config('app.url'), '/');
+    $query = $request->getQueryString();
+    $path = '/teamwear/join'.($query ? '?'.$query : '');
+
+    if ($frontend !== '' && $frontend !== $app) {
+        return redirect()->away($frontend.$path);
+    }
+
+    return response(
+        "Teamwear join is served by the storefront.\nSet FRONTEND_URL in backend/.env (e.g. http://localhost:3000).\nThen open: http://localhost:3000{$path}\n",
+        404
+    )->header('Content-Type', 'text/plain; charset=UTF-8');
+});
+
 Route::get('/', fn () => redirect()->route('admin.login'));
 
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -105,7 +124,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('categories', AdminCategoryController::class)->except(['show']);
         Route::resource('subcategories', AdminSubcategoryController::class)->except(['show']);
         Route::resource('stores', AdminStoreController::class)->except(['show']);
+        Route::resource('schools', AdminSchoolController::class)->except(['show']);
         Route::resource('teamwear', AdminTeamwearController::class)->except(['show']);
+        Route::delete('teamwear/{teamwear}/images/{image}', [AdminTeamwearController::class, 'destroyImage'])
+            ->name('teamwear.images.destroy');
         Route::resource('products', AdminProductController::class)->except(['show']);
         Route::delete('products/{product}/images/{image}', [AdminProductController::class, 'destroyImage'])
             ->name('products.images.destroy');
@@ -113,5 +135,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('orders', [AdminOrderController::class, 'index'])->name('orders.index');
         Route::get('orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
         Route::patch('orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
+
+        Route::get('preorders', [AdminTeamwearPreorderController::class, 'index'])->name('preorders.index');
+        Route::get('preorders/{preorder}', [AdminTeamwearPreorderController::class, 'show'])->name('preorders.show');
+        Route::patch('preorders/{preorder}/status', [AdminTeamwearPreorderController::class, 'updateStatus'])->name('preorders.status');
+        Route::patch('preorders/{preorder}/quantity', [AdminTeamwearPreorderController::class, 'updateQuantity'])->name('preorders.quantity');
+        Route::patch('preorders/{preorder}/collect-fields', [AdminTeamwearPreorderController::class, 'updateCollectFields'])->name('preorders.collect-fields');
     });
 });

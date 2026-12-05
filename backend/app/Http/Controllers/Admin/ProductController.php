@@ -167,6 +167,7 @@ class ProductController extends Controller
             'store_stocks' => ['required', 'array', 'min:1'],
             'store_stocks.*' => ['array'],
             'store_stocks.*.*' => ['nullable', 'integer', 'min:0'],
+            'size_chart_json' => ['nullable', 'string'],
             'drop_label' => ['nullable', 'string', 'max:120'],
             'series_label' => ['nullable', 'string', 'max:120'],
             'is_active' => ['nullable', 'boolean'],
@@ -206,16 +207,90 @@ class ProductController extends Controller
         $data['size_stocks'] = $aggregates;
         $data['sizes'] = $sizes;
         $data['stock'] = array_sum($aggregates);
+        $data['size_chart'] = $this->normalizeSizeChart($data['size_chart_json'] ?? null, $sizes);
 
         unset(
             $data['images'],
             $data['primary_image_id'],
             $data['new_primary_index'],
             $data['store_ids'],
-            $data['store_stocks']
+            $data['store_stocks'],
+            $data['size_chart_json']
         );
 
         return [$data, $sizes, $storeStocks];
+    }
+
+    /**
+     * @param  list<string>  $sizes
+     * @return array{unit:string,measures:list<string>,rows:array<string,array<string,string>>}|null
+     */
+    private function normalizeSizeChart(?string $json, array $sizes): ?array
+    {
+        if ($json === null || trim($json) === '') {
+            return null;
+        }
+
+        $decoded = json_decode($json, true);
+        if (! is_array($decoded)) {
+            throw ValidationException::withMessages([
+                'size_chart_json' => 'Size chart data is invalid.',
+            ]);
+        }
+
+        $unit = strtolower((string) ($decoded['unit'] ?? 'in'));
+        if (! in_array($unit, ['in', 'cm'], true)) {
+            $unit = 'in';
+        }
+
+        $rawMeasures = $decoded['measures'] ?? [];
+        if (! is_array($rawMeasures)) {
+            $rawMeasures = [];
+        }
+        $measures = [];
+        foreach ($rawMeasures as $measure) {
+            $label = trim((string) $measure);
+            if ($label === '' || in_array($label, $measures, true)) {
+                continue;
+            }
+            $measures[] = mb_substr($label, 0, 40);
+        }
+
+        $rawRows = $decoded['rows'] ?? [];
+        if (! is_array($rawRows)) {
+            $rawRows = [];
+        }
+
+        $rows = [];
+        foreach ($sizes as $size) {
+            $row = $rawRows[$size] ?? [];
+            if (! is_array($row)) {
+                $row = [];
+            }
+            $normalizedRow = [];
+            $hasValue = false;
+            foreach ($measures as $measure) {
+                $value = trim((string) ($row[$measure] ?? ''));
+                $value = mb_substr($value, 0, 20);
+                $normalizedRow[$measure] = $value;
+                if ($value !== '') {
+                    $hasValue = true;
+                }
+            }
+            if ($hasValue) {
+                $rows[$size] = $normalizedRow;
+            }
+        }
+
+        if ($measures === [] || $rows === []) {
+            return null;
+        }
+
+        return [
+            'unit' => $unit,
+            'measures' => $measures,
+            'rows' => $rows,
+        ];
     }
 
     private function syncImages(Request $request, Product $product): void

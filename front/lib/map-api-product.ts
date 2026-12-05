@@ -37,8 +37,8 @@ export function mapApiProduct(p: ApiProduct): Product {
   const category =
     p.parent_category ||
     p.category?.parent?.name ||
-    'Streetwear';
-  const subcategory = p.subcategory || p.category?.name || 'Shirts';
+    'Tops';
+  const subcategory = p.subcategory || p.category?.name || 'T-Shirts';
   const tag = (p.tag === 'ACTIVE' || p.tag === 'LIMITED' || p.tag === 'STREET' ? p.tag : 'STREET') as Product['tag'];
   const onlineSizeStocks = asSizeStockMap(p.online_size_stocks);
   const sizeStocks = asSizeStockMap(p.size_stocks);
@@ -72,6 +72,13 @@ export function mapApiProduct(p: ApiProduct): Product {
     graphicCode: (p.name.split('—')[0] || p.brand?.name || 'HEYRAKI').trim().slice(0, 14).toUpperCase(),
     dropId: p.drop_label || undefined,
     seriesId: p.series_label || undefined,
+    sizeChart: p.size_chart
+      ? {
+          unit: p.size_chart.unit || 'in',
+          measures: Array.isArray(p.size_chart.measures) ? p.size_chart.measures : [],
+          rows: p.size_chart.rows || {},
+        }
+      : null,
     storeStocks: (p.store_stocks || []).map((row) => ({
       storeId: row.store_id,
       storeName: row.store_name,

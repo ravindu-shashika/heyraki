@@ -38,6 +38,11 @@ export interface Product {
   graphicCode: string;
   dropId?: string;
   seriesId?: string;
+  sizeChart?: {
+    unit: 'in' | 'cm' | string;
+    measures: string[];
+    rows: Partial<Record<SizeOption | string, Record<string, string>>>;
+  } | null;
   storeStocks?: Array<{
     storeId: number;
     storeName: string;
@@ -87,14 +92,19 @@ export const SIDEBAR_TAXONOMY: {
   subcategories: string[];
 }[] = [
   {
-    name: 'Streetwear',
-    slug: 'streetwear',
-    subcategories: ['Shirts', 'Hoodies', 'Sweaters', 'Shorts', 'Pants'],
+    name: 'Tops',
+    slug: 'tops',
+    subcategories: ['T-Shirts', 'Shirts', 'Hoodies', 'Sweaters', 'Sleeveless'],
+  },
+  {
+    name: 'Bottoms',
+    slug: 'bottoms',
+    subcategories: ['Pants', 'Shorts'],
   },
   {
     name: 'Activewear',
     slug: 'activewear',
-    subcategories: ['GYM Shirt', 'Sleeveless', 'Shorts', 'Pants'],
+    subcategories: ['Gym Tees', 'Sleeveless', 'Shorts', 'Pants'],
   },
 ];
 
@@ -110,7 +120,7 @@ export const LATEST_DROPS: DropCollection[] = [
     primaryColor: '#18181B',
     accentColor: '#E11D48',
     silhouette: 'oversized-tee',
-    filterCategory: 'Streetwear',
+    filterCategory: 'Tops',
   },
   {
     id: 'drop-mineral-wash',
@@ -123,7 +133,7 @@ export const LATEST_DROPS: DropCollection[] = [
     primaryColor: '#334155',
     accentColor: '#F59E0B',
     silhouette: 'oversized-tee',
-    filterCategory: 'Streetwear',
+    filterCategory: 'Tops',
   },
   {
     id: 'drop-aerogrid-pro',
@@ -199,9 +209,9 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-01',
     name: 'Monolith Box-Fit Heavy Tee — Obsidian',
     price: 3800,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'STREET',
-    subcategory: 'Shirts',
+    subcategory: 'T-Shirts',
     silhouette: 'oversized-tee',
     description:
       'Signature box-cut streetwear t-shirt crafted from 280 GSM combed single-jersey cotton. Features a thick 1.2-inch ribbed crew collar, dropped shoulders, and high-density chest typography.',
@@ -222,9 +232,9 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-02',
     name: 'Atelier Crest Acid-Wash Tee — Slate',
     price: 4200,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'STREET',
-    subcategory: 'Shirts',
+    subcategory: 'T-Shirts',
     silhouette: 'oversized-tee',
     description:
       'Vintage mineral-washed oversized tee with tonal embroidery along the chest and architectural seam paneling across the shoulder blade.',
@@ -245,9 +255,9 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-03',
     name: 'Raw Stone Architectural Tee — Chalk',
     price: 3500,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'STREET',
-    subcategory: 'Shirts',
+    subcategory: 'T-Shirts',
     silhouette: 'oversized-tee',
     description:
       'Clean off-white heavyweight daily essential t-shirt featuring micro-puff back print and reinforced double-needle hem stitching.',
@@ -268,9 +278,9 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-04',
     name: 'District 07 Puff-Ink Graphic Tee — Crimson',
     price: 3900,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'LIMITED',
-    subcategory: 'Shirts',
+    subcategory: 'T-Shirts',
     silhouette: 'oversized-tee',
     description:
       'Limited release graphic back-print T-shirt featuring raised 3D puff-ink typography and breathable tropical heavyweight weave.',
@@ -291,9 +301,9 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-05',
     name: 'Pine Archive Heavy Rib-Collar Tee — Forest',
     price: 3700,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'STREET',
-    subcategory: 'Shirts',
+    subcategory: 'T-Shirts',
     silhouette: 'oversized-tee',
     description:
       'Deep forest green heavyweight t-shirt with high-tension mock-neck rib collar and minimalist chest coordinates print.',
@@ -314,9 +324,9 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-06',
     name: 'Cobalt Horizon Graphic Back-Print Tee — Navy',
     price: 4100,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'STREET',
-    subcategory: 'Shirts',
+    subcategory: 'T-Shirts',
     silhouette: 'oversized-tee',
     description:
       'Oversized midnight navy street t-shirt featuring multi-layer plastisol architectural blueprint graphics across the back.',
@@ -337,9 +347,9 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-07',
     name: 'Desert Sun Pigment-Dyed Pocket Tee — Mocha',
     price: 3950,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'STREET',
-    subcategory: 'Shirts',
+    subcategory: 'T-Shirts',
     silhouette: 'oversized-tee',
     description:
       'Garment-dyed mocha brown t-shirt with reinforced utility chest pocket and vintage washed seam highs and lows.',
@@ -360,9 +370,9 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shirt-08',
     name: 'Event Edition Custom Crew Jersey Tee — Onyx & Gold',
     price: 3600,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'LIMITED',
-    subcategory: 'Shirts',
+    subcategory: 'T-Shirts',
     silhouette: 'varsity-jersey',
     description:
       'Contrast trim event edition t-shirt engineered for festival crews, studio launches, and custom team drops.',
@@ -386,7 +396,7 @@ export const PRODUCTS: Product[] = [
     price: 3600,
     category: 'Activewear',
     tag: 'ACTIVE',
-    subcategory: 'GYM Shirt',
+    subcategory: 'Gym Tees',
     silhouette: 'gym-shirt',
     description:
       'Ergonomic raglan-sleeve training t-shirt engineered with laser-mapped spinal ventilation zones and silver-ion anti-odor treatment.',
@@ -409,7 +419,7 @@ export const PRODUCTS: Product[] = [
     price: 3750,
     category: 'Activewear',
     tag: 'ACTIVE',
-    subcategory: 'GYM Shirt',
+    subcategory: 'Gym Tees',
     silhouette: 'gym-shirt',
     description:
       'Ultra-light seamless knit gym t-shirt with chest and underarm mesh zones designed for high-intensity training.',
@@ -432,7 +442,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-hoodie-01',
     name: 'Concrete Territory Heavy Pullover Hoodie — Charcoal',
     price: 7500,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'STREET',
     subcategory: 'Hoodies',
     silhouette: 'hoodie',
@@ -453,7 +463,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-sweater-01',
     name: 'Brutalist Crewneck Knit Sweater — Oatmeal',
     price: 6400,
-    category: 'Streetwear',
+    category: 'Tops',
     tag: 'STREET',
     subcategory: 'Sweaters',
     silhouette: 'sweater',
@@ -474,7 +484,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-shorts-01',
     name: 'Studio Loopback Heavy Shorts — Jet Black',
     price: 4500,
-    category: 'Streetwear',
+    category: 'Bottoms',
     tag: 'STREET',
     subcategory: 'Shorts',
     silhouette: 'shorts',
@@ -495,7 +505,7 @@ export const PRODUCTS: Product[] = [
     id: 'hrk-m-st-pants-01',
     name: 'Tactical Ripstop 6-Pocket Cargo Pants — Olive',
     price: 7900,
-    category: 'Streetwear',
+    category: 'Bottoms',
     tag: 'STREET',
     subcategory: 'Pants',
     silhouette: 'cargo-pants',
@@ -629,3 +639,4 @@ export function formatLKR(amount: number): string {
     maximumFractionDigits: 2,
   })}`;
 }
+

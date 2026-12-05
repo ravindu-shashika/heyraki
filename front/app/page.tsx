@@ -26,6 +26,7 @@ import {
   MessageSquare,
   Minus,
   Plus,
+  ZoomIn,
 } from 'lucide-react';
 import {
   TEE_FIT_SERIES,
@@ -39,18 +40,25 @@ import {
   fetchCategories,
   fetchBanners,
   fetchTeamwear,
+  fetchTeamwearItem,
+  fetchSchools,
   placeOrder,
   type ApiBanner,
+  type ApiSchool,
   type ApiTeamwearItem,
 } from '@/lib/api';
 import { mapApiProduct, mapApiTaxonomy } from '@/lib/map-api-product';
 import { isValidPhone, PHONE_ERROR, sanitizePhoneInput } from '@/lib/phone';
-import { openWhatsApp } from '@/lib/whatsapp';
+import { buildWhatsAppUrl, getWhatsAppNumber, openWhatsApp } from '@/lib/whatsapp';
 import { motion, AnimatePresence } from 'motion/react';
 import GarmentVisual from '@/components/GarmentVisual';
 import HeroBannerSlider from '@/components/HeroBannerSlider';
-import ProductMedia from '@/components/ProductMedia';
+import ProductMedia, { getProductGalleryUrls } from '@/components/ProductMedia';
+import TeamwearPreorderModal from '@/components/TeamwearPreorderModal';
 import TeamwearSection from '@/components/TeamwearSection';
+import ShareRow from '@/components/ShareRow';
+import SizeChartTable, { hasSizeChart } from '@/components/SizeChartTable';
+import { openFacebookShare, openWhatsAppShare } from '@/components/SocialShareIcons';
 
 export interface CartItem {
   product: Product;
@@ -77,7 +85,16 @@ type CompletedOrderReceipt = {
   itemCount: number;
 };
 
-type ActiveView = 'home' | 'shop' | 'pdp' | 'cart' | 'about' | 'contact' | 'teamwear' | 'wishlist';
+type ActiveView =
+  | 'home'
+  | 'shop'
+  | 'pdp'
+  | 'cart'
+  | 'about'
+  | 'contact'
+  | 'teamwear'
+  | 'teamwearPdp'
+  | 'wishlist';
 
 type SidebarTaxonomy = typeof SIDEBAR_TAXONOMY;
 
@@ -100,35 +117,54 @@ const EMPTY_CUSTOMER: CustomerCheckoutDetails = {
   city: '',
 };
 
-function parseLocationHash(): { view: ActiveView; productSlug: string | null } {
+function parseLocationHash(): {
+  view: ActiveView;
+  productSlug: string | null;
+  teamwearSlug: string | null;
+} {
   if (typeof window === 'undefined') {
-    return { view: 'home', productSlug: null };
+    return { view: 'home', productSlug: null, teamwearSlug: null };
   }
   const raw = window.location.hash.replace(/^#/, '').trim();
   if (!raw) {
-    return { view: 'home', productSlug: null };
+    return { view: 'home', productSlug: null, teamwearSlug: null };
   }
   if (raw.startsWith('product/')) {
     const slug = decodeURIComponent(raw.slice('product/'.length));
-    return { view: 'pdp', productSlug: slug || null };
+    return { view: 'pdp', productSlug: slug || null, teamwearSlug: null };
+  }
+  if (raw.startsWith('teamwear/')) {
+    const slug = decodeURIComponent(raw.slice('teamwear/'.length));
+    return { view: 'teamwearPdp', productSlug: null, teamwearSlug: slug || null };
   }
   if ((ROUTABLE_VIEWS as string[]).includes(raw)) {
-    return { view: raw as ActiveView, productSlug: null };
+    return { view: raw as ActiveView, productSlug: null, teamwearSlug: null };
   }
-  return { view: 'home', productSlug: null };
+  return { view: 'home', productSlug: null, teamwearSlug: null };
 }
 
-function hashForView(view: ActiveView, productSlug?: string | null): string {
+function hashForView(
+  view: ActiveView,
+  productSlug?: string | null,
+  teamwearSlug?: string | null
+): string {
   if (view === 'home') return '';
   if (view === 'pdp') {
     return productSlug ? `#product/${encodeURIComponent(productSlug)}` : '#shop';
   }
+  if (view === 'teamwearPdp') {
+    return teamwearSlug ? `#teamwear/${encodeURIComponent(teamwearSlug)}` : '#teamwear';
+  }
   return `#${view}`;
 }
 
-function writeLocationHash(view: ActiveView, productSlug?: string | null) {
+function writeLocationHash(
+  view: ActiveView,
+  productSlug?: string | null,
+  teamwearSlug?: string | null
+) {
   if (typeof window === 'undefined') return;
-  const next = hashForView(view, productSlug);
+  const next = hashForView(view, productSlug, teamwearSlug);
   const current = window.location.hash || '';
   if (current === next) return;
   if (!next) {
@@ -143,6 +179,7 @@ export default function HeyrakiEcommerceStore() {
   const [activeView, setActiveView] = useState<ActiveView>('home');
   const [previousView, setPreviousView] = useState<ActiveView>('home');
   const [pendingProductSlug, setPendingProductSlug] = useState<string | null>(null);
+  const [pendingTeamwearSlug, setPendingTeamwearSlug] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -159,7 +196,7 @@ export default function HeyrakiEcommerceStore() {
 
   // Catalog Filters
   const [selectedCategory, setSelectedCategory] = useState<string | 'All'>('All');
-  const [selectedSubcategory, setSelectedSubcategory] = useState<string | 'All'>('Shirts');
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string | 'All'>('T-Shirts');
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | 'All'>('All');
   const [selectedDropId, setSelectedDropId] = useState<string | 'All'>('All');
   const [selectedSizeFilter, setSelectedSizeFilter] = useState<SizeOption | 'All'>('All');
@@ -171,13 +208,21 @@ export default function HeyrakiEcommerceStore() {
   const [sidebarTaxonomy, setSidebarTaxonomy] = useState<SidebarTaxonomy>(SIDEBAR_TAXONOMY);
   const [banners, setBanners] = useState<ApiBanner[]>([]);
   const [teamwearItems, setTeamwearItems] = useState<ApiTeamwearItem[]>([]);
+  const [schools, setSchools] = useState<ApiSchool[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   // Product Detail Page (PDP) State
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedTeamwear, setSelectedTeamwear] = useState<ApiTeamwearItem | null>(null);
+  const [teamwearImageIndex, setTeamwearImageIndex] = useState(0);
+  const [teamwearPreorderOpen, setTeamwearPreorderOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [selectedSize, setSelectedSize] = useState<SizeOption>('XL');
-  const [pdpGalleryIndex, setPdpGalleryIndex] = useState<0 | 1 | 2>(0);
+  /** Secondary PDP pane gallery index (main/left pane always stays on image 0). */
+  const [pdpSecondaryIndex, setPdpSecondaryIndex] = useState(1);
+  const [pdpZoomIndex, setPdpZoomIndex] = useState<number | null>(null);
+  const [pdpZoomScaled, setPdpZoomScaled] = useState(false);
   const [favourites, setFavourites] = useState<string[]>([]);
   const [recommendCarouselOffset, setRecommendCarouselOffset] = useState(0);
   const [homeTeeTab, setHomeTeeTab] = useState<'ALL' | 'STREET' | 'ACTIVE' | 'LIMITED'>('ALL');
@@ -214,6 +259,14 @@ export default function HeyrakiEcommerceStore() {
   );
   const secondaryBanner = useMemo(
     () => banners.find((b) => b.placement === 'home_secondary') || null,
+    [banners]
+  );
+  const teamwearBanners = useMemo(
+    () =>
+      banners
+        .filter((b) => b.placement === 'teamwear')
+        .slice()
+        .sort((a, b) => a.sort_order - b.sort_order),
     [banners]
   );
 
@@ -261,23 +314,27 @@ export default function HeyrakiEcommerceStore() {
       setCatalogLoading(true);
       setCatalogError(null);
       try {
-        const [apiProducts, apiCategories, apiBanners, apiTeamwear] = await Promise.all([
-          fetchProducts(),
-          fetchCategories(),
-          fetchBanners(),
-          fetchTeamwear(),
-        ]);
+        const [apiProducts, apiCategories, apiBanners, apiTeamwear, apiSchools] =
+          await Promise.all([
+            fetchProducts(),
+            fetchCategories(),
+            fetchBanners(),
+            fetchTeamwear(),
+            fetchSchools(),
+          ]);
         if (cancelled) return;
         setProducts(apiProducts.map(mapApiProduct));
         const mappedTaxonomy = mapApiTaxonomy(apiCategories);
         setSidebarTaxonomy(mappedTaxonomy.length > 0 ? mappedTaxonomy : SIDEBAR_TAXONOMY);
         setBanners(apiBanners);
         setTeamwearItems(apiTeamwear);
+        setSchools(apiSchools);
       } catch (err) {
         if (cancelled) return;
         setCatalogError(err instanceof Error ? err.message : 'Failed to load catalog');
         setProducts([]);
         setTeamwearItems([]);
+        setSchools([]);
       } finally {
         if (!cancelled) setCatalogLoading(false);
       }
@@ -290,16 +347,35 @@ export default function HeyrakiEcommerceStore() {
   }, []);
 
   // Navigate Helper — keep URL hash in sync so refresh stays on the same page
-  const navigateTo = (view: ActiveView, productSlug?: string | null) => {
+  const navigateTo = (
+    view: ActiveView,
+    productSlug?: string | null,
+    teamwearSlug?: string | null
+  ) => {
     setPreviousView(activeView);
     setActiveView(view);
     if (view !== 'pdp') {
       setPendingProductSlug(null);
+      setPdpZoomIndex(null);
+      setPdpZoomScaled(false);
     } else if (productSlug) {
       setPendingProductSlug(productSlug);
     }
+    if (view !== 'teamwearPdp') {
+      setPendingTeamwearSlug(null);
+      setSelectedTeamwear(null);
+      setTeamwearPreorderOpen(false);
+    } else if (teamwearSlug) {
+      setPendingTeamwearSlug(teamwearSlug);
+    }
     setMobileMenuOpen(false);
-    writeLocationHash(view, productSlug ?? selectedProduct?.slug ?? pendingProductSlug);
+    writeLocationHash(
+      view,
+      view === 'pdp' ? productSlug ?? selectedProduct?.slug ?? pendingProductSlug : null,
+      view === 'teamwearPdp'
+        ? teamwearSlug ?? selectedTeamwear?.slug ?? pendingTeamwearSlug
+        : null
+    );
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -311,8 +387,90 @@ export default function HeyrakiEcommerceStore() {
       ? 'XL'
       : product.availableSizes[0] || 'M';
     setSelectedSize(defaultSize);
-    setPdpGalleryIndex(0);
+    setPdpSecondaryIndex(1);
+    setPdpZoomIndex(null);
+    setPdpZoomScaled(false);
+    setShareCopied(false);
     navigateTo('pdp', product.slug || product.id);
+  };
+
+  const openTeamwearDetail = (item: ApiTeamwearItem) => {
+    setSelectedTeamwear(item);
+    setPendingTeamwearSlug(item.slug);
+    setTeamwearImageIndex(0);
+    setTeamwearPreorderOpen(false);
+    setShareCopied(false);
+    navigateTo('teamwearPdp', null, item.slug);
+  };
+
+  const teamwearGalleryUrls = useMemo(() => {
+    if (!selectedTeamwear) return [];
+    const images = selectedTeamwear.images || [];
+    if (images.length > 0) {
+      return [...images]
+        .sort((a, b) => {
+          if (a.is_primary === b.is_primary) return a.sort_order - b.sort_order;
+          return a.is_primary ? -1 : 1;
+        })
+        .map((img) => img.url)
+        .filter(Boolean);
+    }
+    return selectedTeamwear.image_url ? [selectedTeamwear.image_url] : [];
+  }, [selectedTeamwear]);
+
+  const productShareUrl = () => {
+    if (typeof window === 'undefined' || !selectedProduct) return '';
+    const slug = selectedProduct.slug || selectedProduct.id;
+    return `${window.location.origin}${window.location.pathname}${window.location.search}#product/${encodeURIComponent(slug)}`;
+  };
+
+  const teamwearShareUrl = () => {
+    if (typeof window === 'undefined' || !selectedTeamwear) return '';
+    return `${window.location.origin}${window.location.pathname}${window.location.search}#teamwear/${encodeURIComponent(selectedTeamwear.slug)}`;
+  };
+
+  const shareProductWhatsApp = () => {
+    if (!selectedProduct) return;
+    const url = productShareUrl();
+    openWhatsAppShare(`Check out ${selectedProduct.name} on Heyraki\n${url}`);
+  };
+
+  const shareProductFacebook = () => {
+    openFacebookShare(productShareUrl());
+  };
+
+  const copyProductLink = async () => {
+    const url = productShareUrl();
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      window.prompt('Copy this link:', url);
+    }
+  };
+
+  const shareTeamwearWhatsApp = () => {
+    if (!selectedTeamwear) return;
+    const url = teamwearShareUrl();
+    openWhatsAppShare(`Check out ${selectedTeamwear.name} on Heyraki\n${url}`);
+  };
+
+  const shareTeamwearFacebook = () => {
+    openFacebookShare(teamwearShareUrl());
+  };
+
+  const copyTeamwearLink = async () => {
+    const url = teamwearShareUrl();
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      window.prompt('Copy this link:', url);
+    }
   };
 
   // Restore PDP product after catalog loads / on refresh
@@ -337,11 +495,52 @@ export default function HeyrakiEcommerceStore() {
     }
   }, [products, pendingProductSlug, activeView]);
 
+  // Restore teamwear PDP after catalog loads / on refresh / deep link
+  useEffect(() => {
+    if (!pendingTeamwearSlug) return;
+
+    const localMatch = teamwearItems.find((item) => item.slug === pendingTeamwearSlug);
+    if (localMatch) {
+      setSelectedTeamwear(localMatch);
+      if (activeView !== 'teamwearPdp') {
+        setActiveView('teamwearPdp');
+      }
+      return;
+    }
+
+    if (catalogLoading) return;
+
+    let cancelled = false;
+    fetchTeamwearItem(pendingTeamwearSlug)
+      .then((item) => {
+        if (cancelled) return;
+        setSelectedTeamwear(item);
+        setTeamwearItems((prev) =>
+          prev.some((existing) => existing.slug === item.slug) ? prev : [...prev, item]
+        );
+        if (activeView !== 'teamwearPdp') {
+          setActiveView('teamwearPdp');
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSelectedTeamwear(null);
+        setPendingTeamwearSlug(null);
+        setActiveView('teamwear');
+        writeLocationHash('teamwear');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingTeamwearSlug, teamwearItems, catalogLoading, activeView]);
+
   // Restore view from hash on first load / refresh
   useEffect(() => {
     const route = parseLocationHash();
     setActiveView(route.view);
     setPendingProductSlug(route.productSlug);
+    setPendingTeamwearSlug(route.teamwearSlug);
   }, []);
 
   // Browser back/forward + manual hash edits
@@ -350,8 +549,13 @@ export default function HeyrakiEcommerceStore() {
       const route = parseLocationHash();
       setActiveView(route.view);
       setPendingProductSlug(route.productSlug);
+      setPendingTeamwearSlug(route.teamwearSlug);
       if (route.view !== 'pdp') {
         setSelectedProduct(null);
+      }
+      if (route.view !== 'teamwearPdp') {
+        setSelectedTeamwear(null);
+        setTeamwearPreorderOpen(false);
       }
     };
     window.addEventListener('hashchange', onHashChange);
@@ -719,7 +923,7 @@ export default function HeyrakiEcommerceStore() {
             <button
               onClick={() => navigateTo('teamwear')}
               className={`py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeView === 'teamwear'
+                activeView === 'teamwear' || activeView === 'teamwearPdp'
                   ? 'text-zinc-950 font-bold border-b-2 border-zinc-950'
                   : 'hover:text-zinc-950'
               }`}
@@ -915,8 +1119,8 @@ export default function HeyrakiEcommerceStore() {
                   return;
                 }
                 openShopWithFilter({
-                  category: 'Streetwear',
-                  subcategory: 'Shirts',
+                  category: 'Tops',
+                  subcategory: 'T-Shirts',
                 });
               }}
               className="font-bold underline hover:text-[#E11D48] transition-colors cursor-pointer"
@@ -935,7 +1139,7 @@ export default function HeyrakiEcommerceStore() {
           <HeroBannerSlider
             banners={heroBanners}
             loading={catalogLoading}
-            onShopFallback={() => openShopWithFilter({ subcategory: 'Shirts' })}
+            onShopFallback={() => openShopWithFilter({ subcategory: 'T-Shirts' })}
           />
 
           {/* Section 2: Latest Drops — copy/images from Laravel banners + products */}
@@ -978,7 +1182,7 @@ export default function HeyrakiEcommerceStore() {
                         window.location.href = secondaryBanner.cta_url;
                         return;
                       }
-                      openShopWithFilter({ subcategory: 'Shirts' });
+                      openShopWithFilter({ subcategory: 'T-Shirts' });
                     }}
                     className="w-full py-3 px-6 rounded-xl bg-zinc-950 text-white text-xs font-bold hover:bg-zinc-800 transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                   >
@@ -1097,7 +1301,7 @@ export default function HeyrakiEcommerceStore() {
                 </div>
 
                 <button
-                  onClick={() => openShopWithFilter({ subcategory: 'Shirts' })}
+                  onClick={() => openShopWithFilter({ subcategory: 'T-Shirts' })}
                   className="px-5 py-2.5 rounded-xl border border-zinc-300 bg-white hover:border-zinc-950 text-xs font-bold text-zinc-950 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>Full Catalog</span>
@@ -1113,7 +1317,10 @@ export default function HeyrakiEcommerceStore() {
                 className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-7"
               >
                 {products.filter((p) => {
-                  const isTee = p.subcategory === 'Shirts' || p.subcategory === 'GYM Shirt';
+                  const isTee =
+                    p.subcategory === 'T-Shirts' ||
+                    p.subcategory === 'Shirts' ||
+                    p.subcategory === 'Gym Tees';
                   if (!isTee) return false;
                   if (homeTeeTab === 'ALL') return true;
                   return p.tag === homeTeeTab;
@@ -1677,41 +1884,99 @@ export default function HeyrakiEcommerceStore() {
 
           {/* Top Contiguous Purchase Module (Modern 3D Dual Studio Frame Left + Details Card Right) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            {/* Left 7 Columns: Dual Side-by-Side Split Frame + 3 Thumbnails Below */}
+            {/* Left 7 Columns: Main (fixed) + secondary (thumbnail-driven) + zoom */}
             <div className="lg:col-span-7">
-              <div className="grid grid-cols-1 sm:grid-cols-2 rounded-2xl border border-zinc-200/90 bg-white overflow-hidden shadow-[0_12px_32px_rgba(15,15,20,0.05)]">
-                {/* Left Pane of Dual Frame */}
-                <div className="aspect-[3/4] border-b sm:border-b-0 sm:border-r border-zinc-200/80">
-                  <ProductMedia
-                    product={selectedProduct}
-                    view={pdpGalleryIndex === 0 ? 'front' : pdpGalleryIndex === 1 ? 'back' : 'detail'}
-                  />
-                </div>
-                {/* Right Pane of Dual Frame */}
-                <div className="aspect-[3/4]">
-                  <ProductMedia
-                    product={selectedProduct}
-                    view={pdpGalleryIndex === 0 ? 'back' : pdpGalleryIndex === 1 ? 'detail' : 'front'}
-                  />
-                </div>
-              </div>
+              {(() => {
+                const gallery = getProductGalleryUrls(selectedProduct);
+                const hasGallery = gallery.length > 0;
+                const thumbCount = hasGallery ? gallery.length : 3;
+                const safeSecondary = Math.min(
+                  Math.max(pdpSecondaryIndex, 0),
+                  Math.max(thumbCount - 1, 0)
+                );
+                const secondaryIndex = safeSecondary;
+                const fallbackViews = ['front', 'back', 'detail'] as const;
 
-              {/* 3 Square Angle Thumbnails Below Main Dual Frame */}
-              <div className="grid grid-cols-3 sm:w-3/5 gap-4 mt-4">
-                {(['front', 'back', 'detail'] as const).map((angle, idx) => (
-                  <button
-                    key={angle}
-                    onClick={() => setPdpGalleryIndex(idx as 0 | 1 | 2)}
-                    className={`aspect-square bg-[#F3F0EA] rounded-xl overflow-hidden border transition-all cursor-pointer ${
-                      pdpGalleryIndex === idx
-                        ? 'border-zinc-950 ring-2 ring-zinc-950/15 shadow-sm'
-                        : 'border-zinc-200/90 opacity-75 hover:opacity-100 hover:border-zinc-400'
-                    }`}
-                  >
-                    <ProductMedia product={selectedProduct} view={angle} showSpecTag={false} />
-                  </button>
-                ))}
-              </div>
+                return (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 rounded-2xl border border-zinc-200/90 bg-white overflow-hidden shadow-[0_12px_32px_rgba(15,15,20,0.05)]">
+                      {/* Main image — always first / primary; thumbnails do not change it */}
+                      <div className="relative aspect-[3/4] border-b sm:border-b-0 sm:border-r border-zinc-200/80 group">
+                        <button
+                          type="button"
+                          className="absolute inset-0 z-[1] cursor-zoom-in"
+                          onClick={() => {
+                            setPdpZoomScaled(false);
+                            setPdpZoomIndex(0);
+                          }}
+                          aria-label="Zoom main image"
+                        />
+                        <ProductMedia
+                          product={selectedProduct}
+                          imageIndex={hasGallery ? 0 : undefined}
+                          view="front"
+                        />
+                        <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-xl bg-white/95 border border-zinc-200 px-3 py-2 text-[11px] font-bold shadow-sm">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                          Zoom
+                        </span>
+                      </div>
+                      {/* Secondary — any gallery image via thumbnails */}
+                      <div className="relative aspect-[3/4] group">
+                        <button
+                          type="button"
+                          className="absolute inset-0 z-[1] cursor-zoom-in"
+                          onClick={() => {
+                            setPdpZoomScaled(false);
+                            setPdpZoomIndex(hasGallery ? secondaryIndex : safeSecondary);
+                          }}
+                          aria-label="Zoom selected image"
+                        />
+                        <ProductMedia
+                          product={selectedProduct}
+                          imageIndex={hasGallery ? secondaryIndex : undefined}
+                          view={fallbackViews[Math.min(safeSecondary, 2)]}
+                        />
+                        <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-xl bg-white/95 border border-zinc-200 px-3 py-2 text-[11px] font-bold shadow-sm">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                          Zoom
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* All product images as thumbnails (swap secondary pane only) */}
+                    <div
+                      className={`grid gap-3 sm:gap-4 mt-4 ${
+                        thumbCount <= 3
+                          ? 'grid-cols-3 sm:w-3/5'
+                          : thumbCount === 4
+                            ? 'grid-cols-4'
+                            : 'grid-cols-4 sm:grid-cols-5'
+                      }`}
+                    >
+                      {Array.from({ length: thumbCount }).map((_, idx) => (
+                        <button
+                          key={hasGallery ? gallery[idx] : `angle-${idx}`}
+                          type="button"
+                          onClick={() => setPdpSecondaryIndex(idx)}
+                          className={`aspect-square bg-[#F3F0EA] rounded-xl overflow-hidden border transition-all cursor-pointer ${
+                            safeSecondary === idx
+                              ? 'border-zinc-950 ring-2 ring-zinc-950/15 shadow-sm'
+                              : 'border-zinc-200/90 opacity-75 hover:opacity-100 hover:border-zinc-400'
+                          }`}
+                        >
+                          <ProductMedia
+                            product={selectedProduct}
+                            imageIndex={hasGallery ? idx : undefined}
+                            view={fallbackViews[Math.min(idx, 2)]}
+                            showSpecTag={false}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
 
             {/* Right 5 Columns: Product Info, Sizes, Add to Cart, Favourite, Fabric & Store Availability */}
@@ -1836,6 +2101,13 @@ export default function HeyrakiEcommerceStore() {
                   </span>
                 </button>
               </div>
+
+              <ShareRow
+                onWhatsApp={shareProductWhatsApp}
+                onFacebook={shareProductFacebook}
+                onCopy={copyProductLink}
+                copied={shareCopied}
+              />
 
               {/* Fabric Details Section */}
               <div className="pt-4 border-t border-zinc-100 space-y-1.5">
@@ -2337,8 +2609,214 @@ export default function HeyrakiEcommerceStore() {
       {/* VIEW 6: TEAMWEAR & CUSTOM EVENT T-SHIRTS HUB                          */}
       {/* ===================================================================== */}
       {activeView === 'teamwear' && (
-        <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-10 space-y-10">
-          <TeamwearSection items={teamwearItems} loading={catalogLoading} />
+        <main className="flex-1">
+          <HeroBannerSlider
+            banners={teamwearBanners}
+            loading={catalogLoading}
+            onShopFallback={() => navigateTo('teamwear')}
+          />
+          <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-10 space-y-10">
+            <TeamwearSection
+              items={teamwearItems}
+              schools={schools}
+              loading={catalogLoading}
+              onOpenItem={openTeamwearDetail}
+            />
+          </div>
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 6b: TEAMWEAR DETAIL (PDP-STYLE)                                  */}
+      {/* ===================================================================== */}
+      {activeView === 'teamwearPdp' && selectedTeamwear && (
+        <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-8">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex flex-wrap items-center gap-3 text-xs sm:text-sm pb-6"
+          >
+            <button
+              type="button"
+              onClick={() => navigateTo('teamwear')}
+              className="font-bold underline text-zinc-950 hover:text-[#E11D48] cursor-pointer"
+            >
+              Back
+            </button>
+            <span className="text-zinc-400">·</span>
+            <button
+              type="button"
+              onClick={() => navigateTo('teamwear')}
+              className="font-semibold underline text-zinc-950 cursor-pointer"
+            >
+              Teamwear
+            </button>
+            {selectedTeamwear.school?.name && (
+              <>
+                <span className="text-zinc-400">·</span>
+                <span className="font-semibold text-zinc-950">
+                  {selectedTeamwear.school.name}
+                </span>
+              </>
+            )}
+            <span className="text-zinc-400">·</span>
+            <span className="text-zinc-600 truncate max-w-[260px]">
+              {selectedTeamwear.name}
+            </span>
+          </nav>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            <div className="lg:col-span-7 space-y-4">
+              <div className="aspect-[4/5] sm:aspect-[5/6] rounded-2xl border border-zinc-200/90 bg-[#F3F0EA] overflow-hidden shadow-[0_12px_32px_rgba(15,15,20,0.05)]">
+                {teamwearGalleryUrls[teamwearImageIndex] || teamwearGalleryUrls[0] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={
+                      teamwearGalleryUrls[
+                        Math.min(teamwearImageIndex, teamwearGalleryUrls.length - 1)
+                      ]
+                    }
+                    alt={selectedTeamwear.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="h-full w-full bg-gradient-to-br from-zinc-200 to-zinc-100" />
+                )}
+              </div>
+              {teamwearGalleryUrls.length > 1 && (
+                <div
+                  className={`grid gap-3 ${
+                    teamwearGalleryUrls.length <= 4
+                      ? 'grid-cols-4 sm:w-4/5'
+                      : 'grid-cols-4 sm:grid-cols-5'
+                  }`}
+                >
+                  {teamwearGalleryUrls.map((url, idx) => (
+                    <button
+                      key={`${url}-${idx}`}
+                      type="button"
+                      onClick={() => setTeamwearImageIndex(idx)}
+                      className={`aspect-square rounded-xl overflow-hidden border bg-[#F3F0EA] cursor-pointer ${
+                        teamwearImageIndex === idx
+                          ? 'border-zinc-950 ring-2 ring-zinc-950/15'
+                          : 'border-zinc-200 opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={url} alt="" className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-zinc-200/90 p-6 sm:p-8 shadow-[0_12px_32px_rgba(15,15,20,0.04)] space-y-6">
+              <div>
+                <p className="text-xs font-mono uppercase tracking-widest text-zinc-500 mb-1.5">
+                  Teamwear
+                  {selectedTeamwear.fit ? ` · ${selectedTeamwear.fit}` : ''}
+                  {selectedTeamwear.gsm ? ` · ${selectedTeamwear.gsm}` : ''}
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
+                  {selectedTeamwear.name}
+                </h1>
+                {selectedTeamwear.summary && (
+                  <p className="mt-3 text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                    {selectedTeamwear.summary}
+                  </p>
+                )}
+                {selectedTeamwear.description && (
+                  <p className="mt-3 text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                    {selectedTeamwear.description}
+                  </p>
+                )}
+              </div>
+
+              <div className="pt-1">
+                <p className="text-2xl font-extrabold font-mono tabular-nums text-zinc-950">
+                  {selectedTeamwear.base_price != null
+                    ? `From ${formatLKR(selectedTeamwear.base_price)}`
+                    : 'Quote on request'}
+                </p>
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  Min qty {selectedTeamwear.min_quantity}
+                  {selectedTeamwear.lead_time_days
+                    ? ` · ${selectedTeamwear.lead_time_days} days lead time`
+                    : ''}
+                </p>
+              </div>
+
+              {selectedTeamwear.available_sizes.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-900">
+                    Sizes
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedTeamwear.available_sizes.map((sz) => (
+                      <span
+                        key={sz}
+                        className="min-w-11 h-10 px-3 inline-flex items-center justify-center rounded-xl border border-zinc-200 text-xs font-bold"
+                      >
+                        {sz}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {hasSizeChart(selectedTeamwear.size_chart) && (
+                <div className="space-y-2 pt-1 border-t border-zinc-100">
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-900">
+                    Size guide
+                  </p>
+                  <SizeChartTable chart={selectedTeamwear.size_chart} />
+                </div>
+              )}
+
+              {selectedTeamwear.color_options.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-900">
+                    Colors
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedTeamwear.color_options.map((color) => (
+                      <span
+                        key={color}
+                        className="px-3 h-10 inline-flex items-center rounded-xl border border-zinc-200 text-xs font-semibold"
+                      >
+                        {color}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selectedTeamwear.fabric_details && (
+                <div className="pt-1 border-t border-zinc-100">
+                  <p className="text-xs font-bold uppercase tracking-wider text-zinc-900 mb-2">
+                    Fabric
+                  </p>
+                  <p className="text-sm text-zinc-600 leading-relaxed">
+                    {selectedTeamwear.fabric_details}
+                  </p>
+                </div>
+              )}
+
+              <ShareRow
+                onWhatsApp={shareTeamwearWhatsApp}
+                onFacebook={shareTeamwearFacebook}
+                onCopy={copyTeamwearLink}
+                copied={shareCopied}
+              />
+
+              <button
+                type="button"
+                onClick={() => setTeamwearPreorderOpen(true)}
+                className="w-full py-4 rounded-xl bg-zinc-950 text-white text-xs font-bold uppercase tracking-wider hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                Preorder
+              </button>
+            </div>
+          </div>
         </main>
       )}
 
@@ -2362,7 +2840,7 @@ export default function HeyrakiEcommerceStore() {
               <div className="pt-3 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => openShopWithFilter({ subcategory: 'Shirts' })}
+                  onClick={() => openShopWithFilter({ subcategory: 'T-Shirts' })}
                   className="px-6 py-3 rounded-xl bg-white text-zinc-950 text-xs font-bold hover:bg-zinc-100 transition-colors inline-flex items-center gap-2 cursor-pointer"
                 >
                   <span>Explore T-Shirt Collection</span>
@@ -2915,13 +3393,13 @@ export default function HeyrakiEcommerceStore() {
                   <button
                     onClick={() =>
                       openShopWithFilter({
-                        category: 'Streetwear',
-                        subcategory: 'Shirts',
+                        category: 'Tops',
+                        subcategory: 'T-Shirts',
                       })
                     }
                     className="hover:underline cursor-pointer"
                   >
-                    Streetwear T-Shirts
+                    Tops · T-Shirts
                   </button>
                 </li>
                 <li>
@@ -2929,12 +3407,12 @@ export default function HeyrakiEcommerceStore() {
                     onClick={() =>
                       openShopWithFilter({
                         category: 'Activewear',
-                        subcategory: 'GYM Shirt',
+                        subcategory: 'Gym Tees',
                       })
                     }
                     className="hover:underline cursor-pointer"
                   >
-                    Active Gym T-Shirts
+                    Activewear · Gym Tees
                   </button>
                 </li>
               </ul>
@@ -3044,6 +3522,13 @@ export default function HeyrakiEcommerceStore() {
         </div>
       </footer>
 
+      {teamwearPreorderOpen && selectedTeamwear && (
+        <TeamwearPreorderModal
+          item={selectedTeamwear}
+          onClose={() => setTeamwearPreorderOpen(false)}
+        />
+      )}
+
       {/* ===================================================================== */}
       {/* MODAL 1 (PAGE 4 OF PDF): "Added To Cart" Confirmation Modal Overlay   */}
       {/* ===================================================================== */}
@@ -3145,16 +3630,72 @@ export default function HeyrakiEcommerceStore() {
       )}
 
       {/* ===================================================================== */}
-      {/* MODAL 3: SIZE GUIDE MODAL (Triggered from PDP "Size Guide")           */}
+      {/* MODAL 3: SIZE GUIDE MODAL (per-product chart from Admin)              */}
       {/* ===================================================================== */}
-      {sizeGuideOpen && (
+      {pdpZoomIndex !== null && selectedProduct && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 p-4 sm:p-8"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Zoomed product image"
+          onClick={() => {
+            setPdpZoomIndex(null);
+            setPdpZoomScaled(false);
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setPdpZoomIndex(null);
+              setPdpZoomScaled(false);
+            }}
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white text-zinc-950 inline-flex items-center justify-center hover:bg-zinc-100 cursor-pointer"
+            aria-label="Close zoom"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <p className="absolute top-5 left-4 sm:left-8 text-xs font-bold text-white/80">
+            Click image to {pdpZoomScaled ? 'zoom out' : 'zoom in'}
+          </p>
+          <button
+            type="button"
+            className="max-w-[min(92vw,900px)] max-h-[85vh] w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#F3F0EA] cursor-zoom-in border border-white/20 shadow-2xl"
+            onClick={(e) => {
+              e.stopPropagation();
+              setPdpZoomScaled((z) => !z);
+            }}
+          >
+            <div
+              className={`w-full h-full transition-transform duration-300 origin-center ${
+                pdpZoomScaled ? 'scale-150 cursor-zoom-out' : 'scale-100'
+              }`}
+            >
+              <ProductMedia
+                product={selectedProduct}
+                imageIndex={
+                  getProductGalleryUrls(selectedProduct).length > 0 ? pdpZoomIndex : undefined
+                }
+                view={
+                  (['front', 'back', 'detail'] as const)[Math.min(pdpZoomIndex, 2)]
+                }
+                objectFit="contain"
+                showSpecTag={false}
+              />
+            </div>
+          </button>
+        </div>
+      )}
+
+      {sizeGuideOpen && selectedProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
-              <div className="flex items-center gap-2">
-                <Ruler className="w-4 h-4 text-zinc-900" />
-                <h3 className="text-sm font-bold text-zinc-950">
-                  Heyraki Garment Measurement Chart (Inches)
+              <div className="flex items-center gap-2 min-w-0">
+                <Ruler className="w-4 h-4 text-zinc-900 shrink-0" />
+                <h3 className="text-sm font-bold text-zinc-950 truncate">
+                  {selectedProduct.sizeChart
+                    ? `${selectedProduct.name} · Size chart (${selectedProduct.sizeChart.unit === 'cm' ? 'cm' : 'in'})`
+                    : 'Size Guide'}
                 </h3>
               </div>
               <button
@@ -3165,56 +3706,44 @@ export default function HeyrakiEcommerceStore() {
               </button>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse font-mono tabular-nums">
-                <thead>
-                  <tr className="border-b border-zinc-200 bg-zinc-50">
-                    <th className="py-2.5 px-3">Size</th>
-                    <th className="py-2.5 px-3">Chest (in)</th>
-                    <th className="py-2.5 px-3">Length (in)</th>
-                    <th className="py-2.5 px-3">Shoulder (in)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  <tr>
-                    <td className="py-2 px-3 font-bold">XS</td>
-                    <td className="py-2 px-3">38.0</td>
-                    <td className="py-2 px-3">26.5</td>
-                    <td className="py-2 px-3">19.5</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 px-3 font-bold">S</td>
-                    <td className="py-2 px-3">40.0</td>
-                    <td className="py-2 px-3">27.5</td>
-                    <td className="py-2 px-3">20.5</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 px-3 font-bold">M</td>
-                    <td className="py-2 px-3">42.5</td>
-                    <td className="py-2 px-3">28.5</td>
-                    <td className="py-2 px-3">21.5</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 px-3 font-bold">L</td>
-                    <td className="py-2 px-3">45.0</td>
-                    <td className="py-2 px-3">29.5</td>
-                    <td className="py-2 px-3">22.5</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 px-3 font-bold">XL</td>
-                    <td className="py-2 px-3">47.5</td>
-                    <td className="py-2 px-3">30.5</td>
-                    <td className="py-2 px-3">23.5</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 px-3 font-bold">2XL</td>
-                    <td className="py-2 px-3">50.0</td>
-                    <td className="py-2 px-3">31.5</td>
-                    <td className="py-2 px-3">24.5</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            {selectedProduct.sizeChart &&
+            selectedProduct.sizeChart.measures.length > 0 &&
+            Object.keys(selectedProduct.sizeChart.rows || {}).length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left border-collapse font-mono tabular-nums">
+                  <thead>
+                    <tr className="border-b border-zinc-200 bg-zinc-50">
+                      <th className="py-2.5 px-3">Size</th>
+                      {selectedProduct.sizeChart.measures.map((measure) => (
+                        <th key={measure} className="py-2.5 px-3">
+                          {measure} ({selectedProduct.sizeChart?.unit === 'cm' ? 'cm' : 'in'})
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {(
+                      ['XS', 'S', 'M', 'L', 'XL', '2XL'] as const
+                    )
+                      .filter((size) => selectedProduct.sizeChart?.rows?.[size])
+                      .map((size) => (
+                        <tr key={size}>
+                          <td className="py-2 px-3 font-bold">{size}</td>
+                          {selectedProduct.sizeChart!.measures.map((measure) => (
+                            <td key={`${size}-${measure}`} className="py-2 px-3">
+                              {selectedProduct.sizeChart!.rows?.[size]?.[measure] || '—'}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-sm text-zinc-600 py-6 text-center">
+                Size guide not set for this product.
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -3352,3 +3881,4 @@ export default function HeyrakiEcommerceStore() {
     </div>
   );
 }
+

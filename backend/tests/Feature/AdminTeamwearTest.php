@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\School;
 use App\Models\TeamwearItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,9 +16,16 @@ class AdminTeamwearTest extends TestCase
     {
         $this->withoutVite();
         $admin = User::factory()->create();
+        $school = School::query()->create([
+            'name' => 'Ananda College',
+            'slug' => 'ananda-college',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
 
         $this->actingAs($admin)
             ->post(route('admin.teamwear.store'), [
+                'school_id' => $school->id,
                 'name' => 'Festival Crew Pack',
                 'summary' => 'Event tees',
                 'description' => 'Bulk custom print',
@@ -37,6 +45,7 @@ class AdminTeamwearTest extends TestCase
         $this->assertDatabaseHas('teamwear_items', [
             'name' => 'Festival Crew Pack',
             'slug' => 'festival-crew-pack',
+            'school_id' => $school->id,
             'min_quantity' => 24,
             'is_active' => 1,
         ]);

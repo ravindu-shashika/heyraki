@@ -89,6 +89,71 @@ class AdminCatalogTest extends TestCase
             ->assertJsonPath('data.0.size_stocks.L', 6);
     }
 
+    public function test_admin_can_save_product_size_chart_and_api_returns_it(): void
+    {
+        $this->withoutVite();
+        $admin = User::factory()->create();
+
+        $brand = Brand::query()->create([
+            'name' => 'Chart Brand',
+            'slug' => 'chart-brand',
+            'is_active' => true,
+        ]);
+        $parent = Category::query()->create([
+            'name' => 'Tops',
+            'slug' => 'tops-test',
+            'type' => 'category',
+            'sort_order' => 1,
+            'is_active' => true,
+            'parent_id' => null,
+        ]);
+        $sub = Category::query()->create([
+            'name' => 'T-Shirts',
+            'slug' => 't-shirts-test',
+            'type' => 'subcategory',
+            'sort_order' => 1,
+            'is_active' => true,
+            'parent_id' => $parent->id,
+        ]);
+        $online = Store::query()->online()->firstOrFail();
+
+        $chart = [
+            'unit' => 'in',
+            'measures' => ['Chest', 'Length', 'Shoulder'],
+            'rows' => [
+                'M' => ['Chest' => '42.5', 'Length' => '28.5', 'Shoulder' => '21.5'],
+                'L' => ['Chest' => '45.0', 'Length' => '29.5', 'Shoulder' => '22.5'],
+            ],
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.products.store'), [
+                'name' => 'Chart Tee',
+                'brand_id' => $brand->id,
+                'category_id' => $sub->id,
+                'price' => 4000,
+                'tag' => 'STREET',
+                'sizes' => ['M', 'L'],
+                'store_ids' => [$online->id],
+                'store_stocks' => [
+                    $online->id => ['M' => 3, 'L' => 3],
+                ],
+                'size_chart_json' => json_encode($chart),
+                'is_active' => '1',
+            ])
+            ->assertRedirect(route('admin.products.index'));
+
+        $product = Product::query()->where('slug', 'chart-tee')->firstOrFail();
+        $this->assertSame('in', $product->size_chart['unit'] ?? null);
+        $this->assertSame('42.5', $product->size_chart['rows']['M']['Chest'] ?? null);
+
+        $this->getJson('/api/products/'.$product->slug)
+            ->assertOk()
+            ->assertJsonPath('data.size_chart.unit', 'in')
+            ->assertJsonPath('data.size_chart.rows.M.Chest', '42.5')
+            ->assertJsonPath('data.size_chart.measures.0', 'Chest');
+    }
+
     public function test_admin_can_update_order_status(): void
     {
         $this->withoutVite();

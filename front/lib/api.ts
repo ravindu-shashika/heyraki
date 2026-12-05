@@ -8,7 +8,22 @@ export type ApiBanner = {
   cta_label: string | null;
   cta_url: string | null;
   image_url: string | null;
-  placement: 'announcement' | 'hero' | 'home_secondary' | string;
+  placement: 'announcement' | 'hero' | 'home_secondary' | 'teamwear' | string;
+  sort_order: number;
+};
+
+export type ApiSchool = {
+  id: number;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  sort_order: number;
+};
+
+export type ApiTeamwearImage = {
+  id: number;
+  url: string;
+  is_primary: boolean;
   sort_order: number;
 };
 
@@ -19,6 +34,7 @@ export type ApiTeamwearItem = {
   summary: string | null;
   description: string | null;
   image_url: string | null;
+  images?: ApiTeamwearImage[];
   fabric_details: string | null;
   gsm: string | null;
   fit: string | null;
@@ -27,8 +43,68 @@ export type ApiTeamwearItem = {
   min_quantity: number;
   available_sizes: string[];
   color_options: string[];
+  size_chart?: {
+    unit?: string;
+    measures?: string[];
+    rows?: Record<string, Record<string, string>>;
+  } | null;
   lead_time_days: number | null;
   sort_order: number;
+  school_id?: number | null;
+  school?: ApiSchool | null;
+};
+
+export type ApiTeamwearCollectField = {
+  key: string;
+  label: string;
+};
+
+export type ApiTeamwearPreorder = {
+  id: number;
+  status: 'open' | 'closed' | 'fulfilled' | string;
+  quantity: number;
+  members_count: number;
+  slots_remaining: number;
+  accepting_members: boolean;
+  closed_reason: string | null;
+  share_token: string;
+  share_path: string;
+  share_url: string;
+  event_name: string | null;
+  color: string | null;
+  collect_fields: ApiTeamwearCollectField[];
+  available_sizes: string[];
+  color_options: string[];
+  item: {
+    id: number;
+    name: string;
+    slug: string;
+    summary: string | null;
+    description: string | null;
+    image_url: string | null;
+    images?: ApiTeamwearImage[];
+    fabric_details: string | null;
+    gsm: string | null;
+    fit: string | null;
+    size_chart?: ApiTeamwearItem['size_chart'];
+    school?: ApiSchool | null;
+  } | null;
+};
+
+export type CreateTeamwearPreorderPayload = {
+  slug: string;
+  organizer_name: string;
+  organizer_phone: string;
+  quantity: number;
+  color?: string | null;
+  event_name?: string | null;
+  notes?: string | null;
+};
+
+export type JoinTeamwearPreorderPayload = {
+  name: string;
+  phone: string;
+  [key: string]: string;
 };
 
 export type ApiCategory = {
@@ -66,6 +142,11 @@ export type ApiProduct = {
   sizes: string[];
   size_stocks?: Record<string, number>;
   online_size_stocks?: Record<string, number>;
+  size_chart?: {
+    unit?: string;
+    measures?: string[];
+    rows?: Record<string, Record<string, string>>;
+  } | null;
   store_stocks?: Array<{
     store_id: number;
     store_name: string;
@@ -196,9 +277,46 @@ export async function fetchBanners(placement?: string) {
   return unwrapList(json);
 }
 
-export async function fetchTeamwear() {
-  const json = await apiFetch<ApiTeamwearItem[] | { data: ApiTeamwearItem[] }>('/teamwear');
+export async function fetchSchools() {
+  const json = await apiFetch<ApiSchool[] | { data: ApiSchool[] }>('/schools');
   return unwrapList(json);
+}
+
+export async function fetchTeamwear(school?: string) {
+  const suffix = school ? `?school=${encodeURIComponent(school)}` : '';
+  const json = await apiFetch<ApiTeamwearItem[] | { data: ApiTeamwearItem[] }>(`/teamwear${suffix}`);
+  return unwrapList(json);
+}
+
+export async function fetchTeamwearItem(slug: string) {
+  const json = await apiFetch<ApiTeamwearItem | { data: ApiTeamwearItem }>(`/teamwear/${encodeURIComponent(slug)}`);
+  return unwrapOne(json);
+}
+
+export async function createTeamwearPreorder(payload: CreateTeamwearPreorderPayload) {
+  const json = await apiFetch<ApiTeamwearPreorder | { data: ApiTeamwearPreorder }>('/teamwear-preorders', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return unwrapOne(json);
+}
+
+export async function fetchTeamwearPreorder(token: string) {
+  const json = await apiFetch<ApiTeamwearPreorder | { data: ApiTeamwearPreorder }>(
+    `/teamwear-preorders/${encodeURIComponent(token)}`
+  );
+  return unwrapOne(json);
+}
+
+export async function joinTeamwearPreorder(token: string, payload: JoinTeamwearPreorderPayload) {
+  const json = await apiFetch<
+    | { member: { id: number; name: string }; preorder: ApiTeamwearPreorder }
+    | { data: { member: { id: number; name: string }; preorder: ApiTeamwearPreorder } }
+  >(`/teamwear-preorders/${encodeURIComponent(token)}/members`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return unwrapOne(json);
 }
 
 export async function placeOrder(payload: PlaceOrderPayload) {

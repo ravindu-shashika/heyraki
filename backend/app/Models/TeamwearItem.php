@@ -4,11 +4,14 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
 class TeamwearItem extends Model
 {
     protected $fillable = [
+        'school_id',
         'name',
         'slug',
         'summary',
@@ -21,6 +24,7 @@ class TeamwearItem extends Model
         'min_quantity',
         'available_sizes',
         'color_options',
+        'size_chart',
         'lead_time_days',
         'sort_order',
         'is_active',
@@ -33,6 +37,7 @@ class TeamwearItem extends Model
             'min_quantity' => 'integer',
             'available_sizes' => 'array',
             'color_options' => 'array',
+            'size_chart' => 'array',
             'lead_time_days' => 'integer',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
@@ -44,9 +49,63 @@ class TeamwearItem extends Model
         return $query->where('is_active', true);
     }
 
+    public function school(): BelongsTo
+    {
+        return $this->belongsTo(School::class);
+    }
+
+    public function preorders(): HasMany
+    {
+        return $this->hasMany(TeamwearPreorder::class);
+    }
+
+    public function images(): HasMany
+    {
+        return $this->hasMany(TeamwearItemImage::class)->orderBy('sort_order')->orderBy('id');
+    }
+
     public function imageUrl(): ?string
     {
+        if ($this->relationLoaded('images')) {
+            $primary = $this->images->firstWhere('is_primary', true) ?? $this->images->first();
+            if ($primary) {
+                return $primary->url();
+            }
+        } else {
+            $primary = $this->images()->where('is_primary', true)->first()
+                ?? $this->images()->first();
+            if ($primary) {
+                return $primary->url();
+            }
+        }
+
         return $this->image_path ? url(Storage::disk('public')->url($this->image_path)) : null;
+    }
+
+    /**
+     * @return list<array{id:int,url:string,is_primary:bool,sort_order:int}>
+     */
+    public function imagesPayload(): array
+    {
+        $images = $this->relationLoaded('images')
+            ? $this->images
+            : $this->images()->get();
+
+        if ($images->isEmpty() && $this->image_path) {
+            return [[
+                'id' => 0,
+                'url' => url(Storage::disk('public')->url($this->image_path)),
+                'is_primary' => true,
+                'sort_order' => 0,
+            ]];
+        }
+
+        return $images->map(fn (TeamwearItemImage $image) => [
+            'id' => $image->id,
+            'url' => $image->url(),
+            'is_primary' => (bool) $image->is_primary,
+            'sort_order' => (int) $image->sort_order,
+        ])->values()->all();
     }
 
     public function formattedBasePrice(): ?string

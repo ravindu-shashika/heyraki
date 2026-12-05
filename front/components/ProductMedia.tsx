@@ -5,37 +5,68 @@ import type { Product } from '@/lib/catalog-data';
 
 type View = 'front' | 'back' | 'detail';
 
+/** All uploaded product image URLs (primary first when flagged). */
+export function getProductGalleryUrls(product: Product): string[] {
+  if (product.images?.length) {
+    const sorted = [...product.images].sort((a, b) => {
+      if (a.isPrimary === b.isPrimary) return 0;
+      return a.isPrimary ? -1 : 1;
+    });
+    return sorted.map((img) => img.url).filter(Boolean);
+  }
+  if (product.imageUrl) return [product.imageUrl];
+  return [];
+}
+
+export function resolveProductMediaSrc(
+  product: Product,
+  view: View = 'front',
+  imageIndex?: number
+): string | null {
+  const gallery = getProductGalleryUrls(product);
+  if (gallery.length === 0) return null;
+
+  if (typeof imageIndex === 'number' && imageIndex >= 0) {
+    return gallery[Math.min(imageIndex, gallery.length - 1)] || gallery[0];
+  }
+
+  const index =
+    view === 'back'
+      ? Math.min(1, gallery.length - 1)
+      : view === 'detail'
+        ? Math.min(2, gallery.length - 1)
+        : 0;
+
+  return gallery[index] || gallery[0] || null;
+}
+
 export default function ProductMedia({
   product,
   view = 'front',
+  imageIndex,
   className = '',
   showSpecTag = true,
+  objectFit = 'cover',
 }: {
   product: Product;
   view?: View;
+  /** When set, picks that gallery image (all uploaded images). */
+  imageIndex?: number;
   className?: string;
   showSpecTag?: boolean;
+  objectFit?: 'cover' | 'contain';
 }) {
-  // Always prefer images uploaded/served from Laravel backend.
-  const gallery = product.images?.length
-    ? product.images.map((img) => img.url)
-    : product.imageUrl
-      ? [product.imageUrl]
-      : [];
+  const src = resolveProductMediaSrc(product, view, imageIndex);
 
-  if (gallery.length > 0) {
-    const index =
-      view === 'back'
-        ? Math.min(1, gallery.length - 1)
-        : view === 'detail'
-          ? Math.min(2, gallery.length - 1)
-          : 0;
-    const src = gallery[index] || gallery[0];
-
+  if (src) {
     return (
       <div className={`w-full h-full bg-[#F3F0EA] ${className}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={product.name} className="w-full h-full object-cover" />
+        <img
+          src={src}
+          alt={product.name}
+          className={`w-full h-full ${objectFit === 'contain' ? 'object-contain' : 'object-cover'}`}
+        />
       </div>
     );
   }

@@ -35,6 +35,7 @@ class ProductResource extends JsonResource
             'sizes' => array_keys($this->sortedSizeStocks($this->normalizedSizeStocks())),
             'size_stocks' => $this->sortedSizeStocks($this->normalizedSizeStocks()),
             'online_size_stocks' => $this->sortedSizeStocks($this->onlineSizeStocks()),
+            'size_chart' => $this->size_chart,
             'store_stocks' => $this->storeStockPayload(),
             'stock' => $this->totalStock(),
             'drop_label' => $this->drop_label,
