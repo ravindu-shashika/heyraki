@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Store;
+use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -51,6 +52,7 @@ class AdminCatalogTest extends TestCase
         $sub = Category::query()->where('name', 'Tees')->where('type', 'subcategory')->firstOrFail();
         $brand = Brand::query()->where('name', 'Nova')->firstOrFail();
         $online = Store::query()->online()->firstOrFail();
+        $tag = Tag::query()->where('name', 'STREET')->firstOrFail();
 
         $this->actingAs($admin)
             ->post(route('admin.products.store'), [
@@ -58,7 +60,7 @@ class AdminCatalogTest extends TestCase
                 'brand_id' => $brand->id,
                 'category_id' => $sub->id,
                 'price' => 5200,
-                'tag' => 'STREET',
+                'tag_id' => $tag->id,
                 'sizes' => ['M', 'L'],
                 'store_ids' => [$online->id],
                 'store_stocks' => [
@@ -116,6 +118,7 @@ class AdminCatalogTest extends TestCase
             'parent_id' => $parent->id,
         ]);
         $online = Store::query()->online()->firstOrFail();
+        $tag = Tag::query()->where('name', 'STREET')->firstOrFail();
 
         $chart = [
             'unit' => 'in',
@@ -132,7 +135,7 @@ class AdminCatalogTest extends TestCase
                 'brand_id' => $brand->id,
                 'category_id' => $sub->id,
                 'price' => 4000,
-                'tag' => 'STREET',
+                'tag_id' => $tag->id,
                 'sizes' => ['M', 'L'],
                 'store_ids' => [$online->id],
                 'store_stocks' => [

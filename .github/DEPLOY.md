@@ -37,9 +37,12 @@ Edit `api/.env` (already on server — FTPS does **not** overwrite it):
 APP_ENV=production
 APP_DEBUG=false
 APP_URL=https://heyraki.newgenideas.com/api
+FRONTEND_URL=https://heyraki.newgenideas.com
 CORS_ALLOWED_ORIGINS=https://heyraki.newgenideas.com
 SETUP_KEY=pick-a-long-random-string
 ```
+
+`FRONTEND_URL` is the public storefront (member join links). If omitted and `APP_URL` ends with `/api`, the site root is inferred automatically — still set it explicitly on production.
 
 ## Manual `vendor/` (once)
 

@@ -31,6 +31,8 @@ class SubcategoryController extends Controller
                 'type' => 'subcategory',
                 'parent_id' => $request->integer('parent_id') ?: null,
                 'is_active' => true,
+                'show_in_footer' => false,
+                'show_in_series' => false,
             ]),
             'categories' => $this->categoryOptions(),
         ]);
@@ -93,9 +95,13 @@ class SubcategoryController extends Controller
             'parent_id' => ['required', 'exists:categories,id'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
+            'show_in_footer' => ['nullable', 'boolean'],
+            'show_in_series' => ['nullable', 'boolean'],
         ]);
 
         $data['is_active'] = $request->boolean('is_active');
+        $data['show_in_footer'] = $request->boolean('show_in_footer');
+        $data['show_in_series'] = $request->boolean('show_in_series');
         $data['sort_order'] = $data['sort_order'] ?? 0;
 
         $parent = Category::query()->find($data['parent_id']);

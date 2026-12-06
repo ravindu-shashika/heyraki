@@ -14,7 +14,7 @@ class ProductController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Product::query()
-            ->with(['brand', 'primaryImage', 'images', 'category.parent', 'storeStocks.store'])
+            ->with(['brand', 'tag', 'primaryImage', 'images', 'category.parent', 'storeStocks.store'])
             ->active();
 
         if ($search = $request->string('q')->toString()) {
@@ -26,7 +26,8 @@ class ProductController extends Controller
         }
 
         if ($tag = $request->string('tag')->toString()) {
-            $query->where('tag', strtoupper($tag));
+            $tagName = strtoupper($tag);
+            $query->whereHas('tag', fn ($q) => $q->where('name', $tagName));
         }
 
         if ($size = $request->string('size')->toString()) {
@@ -78,7 +79,7 @@ class ProductController extends Controller
     public function show(string $slug): ProductResource
     {
         $product = Product::query()
-            ->with(['brand', 'images', 'category.parent', 'storeStocks.store'])
+            ->with(['brand', 'tag', 'images', 'category.parent', 'storeStocks.store'])
             ->active()
             ->where('slug', $slug)
             ->firstOrFail();

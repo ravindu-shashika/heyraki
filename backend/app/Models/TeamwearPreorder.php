@@ -36,8 +36,10 @@ class TeamwearPreorder extends Model
         'color',
         'quantity',
         'collect_fields',
+        'custom_collect_fields',
         'share_token',
         'status',
+        'delivery_date',
     ];
 
     protected function casts(): array
@@ -45,6 +47,8 @@ class TeamwearPreorder extends Model
         return [
             'quantity' => 'integer',
             'collect_fields' => 'array',
+            'custom_collect_fields' => 'array',
+            'delivery_date' => 'date',
         ];
     }
 
@@ -75,12 +79,33 @@ class TeamwearPreorder extends Model
     }
 
     /**
+     * Normalize a custom field key from label or raw input.
+     */
+    public static function normalizeCustomFieldKey(string $raw): string
+    {
+        $key = Str::lower(trim($raw));
+        $key = preg_replace('/[^a-z0-9_]+/', '_', $key) ?? '';
+        $key = trim($key, '_');
+        if ($key === '' || ! preg_match('/^[a-z]/', $key)) {
+            $key = 'f_'.$key;
+        }
+
+        return Str::limit($key, 40, '');
+    }
+
+    /**
      * @param  list<string>|null  $keys
+     * @param  array<string, string>|null  $customLabels
      * @return list<string>
      */
-    public static function sanitizeCollectFields(?array $keys): array
+    public static function sanitizeCollectFields(?array $keys, ?array $customLabels = null): array
     {
-        $allowed = self::allowedCollectFieldKeys();
+        $customKeys = array_keys($customLabels ?? []);
+        $allowed = array_values(array_unique([
+            ...self::allowedCollectFieldKeys(),
+            ...$customKeys,
+        ]));
+
         $clean = collect($keys ?? [])
             ->filter(fn ($key) => is_string($key) && in_array($key, $allowed, true))
             ->unique()
@@ -88,6 +113,54 @@ class TeamwearPreorder extends Model
             ->all();
 
         return $clean !== [] ? $clean : ['size'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function customCollectFieldMap(): array
+    {
+        $map = $this->custom_collect_fields ?? [];
+        if (! is_array($map)) {
+            return [];
+        }
+
+        $clean = [];
+        foreach ($map as $key => $label) {
+            if (! is_string($key) || ! is_string($label)) {
+                continue;
+            }
+            $normalized = self::normalizeCustomFieldKey($key);
+            if ($normalized === '' || isset(self::COLLECT_FIELD_CATALOG[$normalized])) {
+                continue;
+            }
+            $label = trim($label);
+            if ($label === '') {
+                continue;
+            }
+            $clean[$normalized] = Str::limit($label, 80, '');
+        }
+
+        return $clean;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function sanitizedCollectFieldKeys(): array
+    {
+        return self::sanitizeCollectFields($this->collect_fields, $this->customCollectFieldMap());
+    }
+
+    public function labelForCollectKey(string $key): string
+    {
+        if (isset(self::COLLECT_FIELD_CATALOG[$key])) {
+            return self::COLLECT_FIELD_CATALOG[$key];
+        }
+
+        $custom = $this->customCollectFieldMap();
+
+        return $custom[$key] ?? $key;
     }
 
     public function item(): BelongsTo
@@ -141,11 +214,10 @@ class TeamwearPreorder extends Model
      */
     public function collectFieldsWithLabels(): array
     {
-        return collect($this->collect_fields ?? [])
-            ->filter(fn ($key) => isset(self::COLLECT_FIELD_CATALOG[$key]))
+        return collect($this->sanitizedCollectFieldKeys())
             ->map(fn ($key) => [
                 'key' => $key,
-                'label' => self::COLLECT_FIELD_CATALOG[$key],
+                'label' => $this->labelForCollectKey($key),
             ])
             ->values()
             ->all();

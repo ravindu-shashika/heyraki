@@ -133,4 +133,41 @@ class AdminSchoolTest extends TestCase
             ->assertJsonFragment(['title' => 'API Teamwear Banner'])
             ->assertJsonFragment(['title' => 'School Kits']);
     }
+
+    public function test_banners_accept_home_featured_placement(): void
+    {
+        $this->withoutVite();
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->post(route('admin.banners.store'), [
+                'title' => 'Archive Promo',
+                'subtitle' => 'Curated',
+                'body' => 'New drops in archive',
+                'cta_label' => 'Shop Tees',
+                'cta_url' => '/#shop',
+                'placement' => 'home_featured',
+                'sort_order' => 1,
+                'is_active' => '1',
+            ])
+            ->assertRedirect(route('admin.banners.index'));
+
+        $this->assertDatabaseHas('banners', [
+            'title' => 'Archive Promo',
+            'placement' => 'home_featured',
+            'is_active' => 1,
+        ]);
+
+        Banner::query()->create([
+            'title' => 'API Featured Banner',
+            'placement' => 'home_featured',
+            'sort_order' => 2,
+            'is_active' => true,
+        ]);
+
+        $this->getJson('/api/banners?placement=home_featured')
+            ->assertOk()
+            ->assertJsonFragment(['title' => 'API Featured Banner'])
+            ->assertJsonFragment(['title' => 'Archive Promo']);
+    }
 }

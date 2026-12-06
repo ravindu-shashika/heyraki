@@ -49,6 +49,7 @@
                         'announcement' => 'announcement — top text strip (Event T-shirts…)',
                         'hero' => 'hero — homepage slider background (big image)',
                         'home_secondary' => 'home_secondary — Latest Drops side panel',
+                        'home_featured' => 'home_featured — Curated Archive section slider',
                         'teamwear' => 'teamwear — Teamwear page slider',
                     ];
                 @endphp
@@ -57,7 +58,7 @@
                 @endforeach
             </select>
             <p class="mt-1.5 text-[11px] text-zinc-500 leading-relaxed">
-                <strong>hero</strong> = home slider · <strong>teamwear</strong> = Teamwear slider · <strong>announcement</strong> = thin bar · <strong>home_secondary</strong> = Latest Drops
+                <strong>hero</strong> = home slider · <strong>home_featured</strong> = Curated Archive slider · <strong>teamwear</strong> = Teamwear slider · <strong>announcement</strong> = thin bar · <strong>home_secondary</strong> = Latest Drops
             </p>
         </div>
         <div>
@@ -71,11 +72,11 @@
             <span class="text-sm font-extrabold text-zinc-950">Choose banner image</span>
             <span class="inline-flex flex-col items-center gap-0.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
                 <span class="text-[11px] font-bold uppercase tracking-wider">Where images appear</span>
-                <span class="text-xs font-semibold tabular-nums">hero / teamwear → <strong>slider background</strong> (1920 × 800)</span>
+                <span class="text-xs font-semibold tabular-nums">hero / home_featured / teamwear → <strong>slider background</strong> (1920 × 800)</span>
                 <span class="text-xs font-semibold tabular-nums">home_secondary → Latest Drops panel (1600 × 1000)</span>
                 <span class="text-xs font-semibold tabular-nums">announcement → text strip only (image optional / unused on storefront)</span>
             </span>
-            <span class="text-[11px] text-zinc-500">JPG / PNG / WebP · max 5 MB · use <strong>hero</strong> or <strong>teamwear</strong> for sliders</span>
+            <span class="text-[11px] text-zinc-500">JPG / PNG / WebP · max 5 MB · use <strong>hero</strong>, <strong>home_featured</strong>, or <strong>teamwear</strong> for sliders</span>
             <input
                 id="banner-image"
                 type="file"

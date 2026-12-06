@@ -1,67 +1,72 @@
 @extends('layouts.admin')
 
-@section('title', 'Teamwear Preorders')
+@section('title', 'Preorders')
 
 @section('content')
-<div class="flex items-center justify-between mb-6 gap-4">
-    <div>
-        <h1 class="text-2xl font-extrabold">Teamwear Preorders</h1>
-        <p class="text-sm text-zinc-500">Organizer requests and member fill links</p>
-    </div>
-</div>
+@include('admin.partials.page-header', [
+    'description' => 'Organizer requests and member fill links',
+])
 
-<div class="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
+<div class="admin-card overflow-hidden">
     <div class="overflow-x-auto">
-        <table class="min-w-full text-sm">
-            <thead class="bg-zinc-50 text-left text-xs uppercase tracking-wider text-zinc-500">
+        <table class="admin-table">
+            <thead>
                 <tr>
-                    <th class="px-5 py-3 font-bold">Item</th>
-                    <th class="px-5 py-3 font-bold">Organizer</th>
-                    <th class="px-5 py-3 font-bold">Filled</th>
-                    <th class="px-5 py-3 font-bold">Status</th>
-                    <th class="px-5 py-3 font-bold">Created</th>
-                    <th class="px-5 py-3 font-bold"></th>
+                    <th>Item</th>
+                    <th>Organizer</th>
+                    <th>Filled</th>
+                    <th>Delivery</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th class="text-right">Actions</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-zinc-100">
+            <tbody>
                 @forelse ($preorders as $preorder)
                     @php
                         $filled = (int) ($preorder->members_count ?? 0);
                         $remaining = max(0, (int) $preorder->quantity - $filled);
                     @endphp
                     <tr>
-                        <td class="px-5 py-3">
+                        <td>
                             <p class="font-semibold text-zinc-950">{{ $preorder->item?->name ?? '—' }}</p>
                             <p class="text-xs text-zinc-500">{{ $preorder->item?->school?->name }}</p>
                         </td>
-                        <td class="px-5 py-3">
+                        <td>
                             <p class="font-semibold">{{ $preorder->organizer_name }}</p>
                             <p class="text-xs text-zinc-500 font-mono">{{ $preorder->organizer_phone }}</p>
                         </td>
-                        <td class="px-5 py-3 font-mono tabular-nums">
+                        <td class="font-mono tabular-nums">
                             {{ $filled }} / {{ $preorder->quantity }}
                             <span class="text-xs text-zinc-500">({{ $remaining }} left)</span>
                         </td>
-                        <td class="px-5 py-3">
-                            <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide
+                        <td class="text-zinc-600 font-mono tabular-nums">
+                            {{ $preorder->delivery_date?->format('Y-m-d') ?? '—' }}
+                        </td>
+                        <td>
+                            <span class="admin-status-pill
                                 {{ $preorder->status === 'open' ? 'bg-emerald-50 text-emerald-700' : ($preorder->status === 'fulfilled' ? 'bg-sky-50 text-sky-700' : 'bg-zinc-100 text-zinc-600') }}">
                                 {{ $preorder->status }}
                             </span>
                         </td>
-                        <td class="px-5 py-3 text-zinc-600">{{ $preorder->created_at?->format('Y-m-d H:i') }}</td>
-                        <td class="px-5 py-3 text-right">
-                            <a href="{{ route('admin.preorders.show', $preorder) }}" class="text-xs font-bold underline hover:text-[#E11D48]">View</a>
+                        <td class="text-zinc-600">{{ $preorder->created_at?->format('Y-m-d H:i') }}</td>
+                        <td class="text-right">
+                            @include('admin.partials.action-buttons', [
+                                'viewUrl' => route('admin.preorders.show', $preorder),
+                            ])
                         </td>
                     </tr>
                 @empty
-                    <tr>
-                        <td colspan="6" class="px-5 py-10 text-center text-zinc-500">No preorders yet.</td>
-                    </tr>
+                    @include('admin.partials.empty-state', [
+                        'colspan' => 7,
+                        'title' => 'No preorders yet',
+                        'description' => 'Preorders created from the storefront will show up here.',
+                    ])
                 @endforelse
             </tbody>
         </table>
     </div>
 </div>
 
-<div class="mt-4">{{ $preorders->links() }}</div>
+@include('admin.partials.pagination', ['paginator' => $preorders])
 @endsection

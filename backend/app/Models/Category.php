@@ -15,12 +15,16 @@ class Category extends Model
         'type',
         'sort_order',
         'is_active',
+        'show_in_footer',
+        'show_in_series',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'show_in_footer' => 'boolean',
+            'show_in_series' => 'boolean',
             'sort_order' => 'integer',
         ];
     }

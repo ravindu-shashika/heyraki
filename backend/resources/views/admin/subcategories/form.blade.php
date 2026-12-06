@@ -66,6 +66,16 @@
         Active
     </label>
 
+    <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="show_in_footer" value="1" @checked(old('show_in_footer', $subcategory->show_in_footer ?? false))>
+        Show in Shop Categories (footer)
+    </label>
+
+    <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="show_in_series" value="1" @checked(old('show_in_series', $subcategory->show_in_series ?? false))>
+        Show in Shop Sub Categories (footer)
+    </label>
+
     <div class="flex gap-3">
         <button class="px-5 py-2.5 rounded-xl bg-zinc-950 text-white text-sm font-bold">Save</button>
         <a href="{{ route('admin.subcategories.index') }}" class="px-5 py-2.5 rounded-xl border border-zinc-200 text-sm font-bold">Cancel</a>

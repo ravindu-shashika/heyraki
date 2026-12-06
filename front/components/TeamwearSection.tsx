@@ -1,16 +1,22 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ApiSchool, ApiTeamwearItem } from '@/lib/api';
 import { formatLKR } from '@/lib/catalog-data';
+import PaginationControls from '@/components/PaginationControls';
+import {
+  blockBody,
+  blockStyle,
+  type ContentBlockMap,
+} from '@/lib/content-blocks';
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 12;
 
 type TeamwearSectionProps = {
   items: ApiTeamwearItem[];
   schools: ApiSchool[];
   loading?: boolean;
+  contentBlocks?: ContentBlockMap;
   onOpenItem: (item: ApiTeamwearItem) => void;
 };
 
@@ -18,6 +24,7 @@ export default function TeamwearSection({
   items,
   schools,
   loading,
+  contentBlocks = {},
   onOpenItem,
 }: TeamwearSectionProps) {
   const [schoolSlug, setSchoolSlug] = useState<string>('');
@@ -54,8 +61,16 @@ export default function TeamwearSection({
     <div className="space-y-10">
       {schools.length > 0 && (
         <section className="space-y-4">
-          <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-500">
-            Select school
+          <p
+            className="font-mono uppercase"
+            style={blockStyle(contentBlocks, 'teamwear.school_eyebrow', {
+              fontSize: '11px',
+              color: '#09090b',
+              fontWeight: 800,
+              letterSpacing: '0.22em',
+            })}
+          >
+            {blockBody(contentBlocks, 'teamwear.school_eyebrow', 'Teamwear Collection')}
           </p>
           <div className="flex flex-wrap gap-3">
             {schools.map((school) => {
@@ -98,11 +113,19 @@ export default function TeamwearSection({
       <section className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-zinc-200 pb-4">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-500">
-              Teamwear packs
+            <p
+              className="font-mono uppercase"
+              style={blockStyle(contentBlocks, 'teamwear.packs_eyebrow', {
+                fontSize: '11px',
+                color: '#71717a',
+                fontWeight: 500,
+                letterSpacing: '0.22em',
+              })}
+            >
+              {blockBody(contentBlocks, 'teamwear.packs_eyebrow', 'Teamwear packs')}
             </p>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
-              {selectedSchool?.name || 'All schools'}
+              {selectedSchool?.name || 'All teams'}
             </h2>
           </div>
           <p className="text-xs text-zinc-500 font-mono">
@@ -113,8 +136,18 @@ export default function TeamwearSection({
         {loading && items.length === 0 ? (
           <p className="text-sm text-zinc-500 py-16 text-center">Loading teamwear…</p>
         ) : pageItems.length === 0 ? (
-          <p className="text-sm text-zinc-500 py-16 text-center">
-            No teamwear packs for this school yet.
+          <p
+            className="py-16 text-center"
+            style={blockStyle(contentBlocks, 'teamwear.empty', {
+              fontSize: '0.875rem',
+              color: '#71717a',
+            })}
+          >
+            {blockBody(
+              contentBlocks,
+              'teamwear.empty',
+              'No teamwear packs for this team yet.'
+            )}
           </p>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -147,42 +180,20 @@ export default function TeamwearSection({
                   {item.summary && (
                     <p className="text-xs text-zinc-500 line-clamp-2">{item.summary}</p>
                   )}
-                  <p className="text-sm font-extrabold font-mono tabular-nums text-zinc-950 pt-1">
-                    {item.base_price != null
-                      ? `From ${formatLKR(item.base_price)}`
-                      : 'Quote on request'}
-                  </p>
+                  {item.show_price !== false && (
+                    <p className="text-sm font-extrabold font-mono tabular-nums text-zinc-950 pt-1">
+                      {item.base_price != null
+                        ? `From ${formatLKR(item.base_price)}`
+                        : 'Quote on request'}
+                    </p>
+                  )}
                 </div>
               </button>
             ))}
           </div>
         )}
 
-        {filtered.length > PAGE_SIZE && (
-          <div className="flex items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              disabled={safePage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-zinc-200 bg-white disabled:opacity-40 cursor-pointer"
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="text-xs font-mono font-bold tabular-nums text-zinc-700">
-              {safePage} / {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={safePage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-zinc-200 bg-white disabled:opacity-40 cursor-pointer"
-              aria-label="Next page"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+        <PaginationControls page={safePage} totalPages={totalPages} onPageChange={setPage} />
       </section>
     </div>
   );

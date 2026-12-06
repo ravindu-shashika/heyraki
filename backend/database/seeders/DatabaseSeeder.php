@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\School;
 use App\Models\Store;
+use App\Models\Tag;
 use App\Models\TeamwearItem;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -39,10 +40,39 @@ class DatabaseSeeder extends Seeder
 
         [$taxonomy, $taxonomyKeepIds] = $this->seedTaxonomy();
         $stores = $this->seedStores();
+        $tagIds = $this->seedTags();
         $this->seedBanners();
         $this->seedTeamwear();
-        $this->seedProducts($brand, $taxonomy, $stores);
+        $this->seedProducts($brand, $taxonomy, $stores, $tagIds);
+        $this->call(ContentBlockSeeder::class);
         Category::query()->whereNotIn('id', $taxonomyKeepIds)->delete();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function seedTags(): array
+    {
+        $defs = [
+            ['name' => 'STREET', 'slug' => 'street', 'sort_order' => 1],
+            ['name' => 'ACTIVE', 'slug' => 'active', 'sort_order' => 2],
+            ['name' => 'LIMITED', 'slug' => 'limited', 'sort_order' => 3],
+        ];
+
+        $ids = [];
+        foreach ($defs as $def) {
+            $tag = Tag::query()->updateOrCreate(
+                ['slug' => $def['slug']],
+                [
+                    'name' => $def['name'],
+                    'sort_order' => $def['sort_order'],
+                    'is_active' => true,
+                ]
+            );
+            $ids[$def['name']] = $tag->id;
+        }
+
+        return $ids;
     }
 
     private function seedTeamwear(): void
@@ -358,7 +388,7 @@ class DatabaseSeeder extends Seeder
             [
                 'subtitle' => 'Teamwear',
                 'body' => 'Custom packs for schools and squads — pick your school and preorder on WhatsApp.',
-                'cta_label' => 'Browse Schools',
+                'cta_label' => 'Browse Teams',
                 'cta_url' => '/#teamwear',
                 'image_path' => $heroPath,
                 'sort_order' => 1,
@@ -383,8 +413,9 @@ class DatabaseSeeder extends Seeder
     /**
      * @param  array<string, int>  $taxonomy
      * @param  array{online: Store, physical: list<Store>}  $stores
+     * @param  array<string, int>  $tagIds
      */
-    private function seedProducts(Brand $brand, array $taxonomy, array $stores): void
+    private function seedProducts(Brand $brand, array $taxonomy, array $stores, array $tagIds): void
     {
         $products = [
             [
@@ -753,7 +784,7 @@ class DatabaseSeeder extends Seeder
                     'fabric_details' => $data['fabric_details'],
                     'gsm' => $data['gsm'],
                     'fit' => $data['fit'],
-                    'tag' => $data['tag'],
+                    'tag_id' => $tagIds[$data['tag']] ?? $tagIds['STREET'] ?? null,
                     'color_name' => $data['color_name'],
                     'primary_color' => $data['primary_color'],
                     'secondary_color' => $data['secondary_color'],

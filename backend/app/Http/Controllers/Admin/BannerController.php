@@ -81,7 +81,7 @@ class BannerController extends Controller
             'body' => ['nullable', 'string'],
             'cta_label' => ['nullable', 'string', 'max:80'],
             'cta_url' => ['nullable', 'string', 'max:255'],
-            'placement' => ['required', Rule::in(['announcement', 'hero', 'home_secondary', 'teamwear'])],
+            'placement' => ['required', Rule::in(['announcement', 'hero', 'home_secondary', 'home_featured', 'teamwear'])],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
             'image' => ['nullable', 'image', 'max:5120'],

@@ -2,6 +2,31 @@
 
 @section('title', $item->exists ? 'Edit Teamwear' : 'Add Teamwear')
 
+@push('head')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/css/tom-select.default.min.css">
+<style>
+    .ts-wrapper.single .ts-control {
+        border-radius: 0.75rem;
+        border-color: #e4e4e7;
+        min-height: 42px;
+        padding: 8px 12px;
+        font-size: 0.875rem;
+        background: #fff;
+    }
+    .ts-wrapper.single.focus .ts-control {
+        border-color: #09090b;
+        box-shadow: 0 0 0 1px #09090b;
+    }
+    .ts-dropdown {
+        border-radius: 0.75rem;
+        border-color: #e4e4e7;
+        overflow: hidden;
+        box-shadow: 0 12px 32px rgba(15, 15, 20, 0.12);
+    }
+    .ts-dropdown .option.active { background: #09090b; color: #fff; }
+</style>
+@endpush
+
 @section('content')
 <h1 class="text-2xl font-extrabold mb-6">{{ $item->exists ? 'Edit Teamwear' : 'Add Teamwear' }}</h1>
 <form method="POST" enctype="multipart/form-data" action="{{ $item->exists ? route('admin.teamwear.update', $item) : route('admin.teamwear.store') }}" class="max-w-3xl bg-white rounded-2xl border border-zinc-200 p-6 space-y-4">
@@ -9,9 +34,9 @@
     @if ($item->exists) @method('PUT') @endif
 
     <div>
-        <label class="text-xs font-bold">School</label>
+        <label class="text-xs font-bold">Team</label>
         <select name="school_id" class="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm">
-            <option value="">— Select school —</option>
+            <option value="">— Select team —</option>
             @foreach (($schools ?? []) as $school)
                 <option value="{{ $school->id }}" @selected((string) old('school_id', $item->school_id) === (string) $school->id)>
                     {{ $school->name }}{{ $school->is_active ? '' : ' (hidden)' }}
@@ -19,6 +44,22 @@
             @endforeach
         </select>
         @error('school_id')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+            <label class="text-xs font-bold">Category</label>
+            <select id="tw-category-select" class="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm">
+                <option value="">Search category…</option>
+            </select>
+        </div>
+        <div>
+            <label class="text-xs font-bold">Subcategory</label>
+            <select id="tw-subcategory-select" name="teamwear_category_id" required class="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm" disabled>
+                <option value="">Select category first…</option>
+            </select>
+            @error('teamwear_category_id')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+        </div>
     </div>
 
     <div>
@@ -139,13 +180,33 @@
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-            <label class="text-xs font-bold">Sort order</label>
-            <input type="number" name="sort_order" value="{{ old('sort_order', $item->sort_order ?? 0) }}" class="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm">
+            <label class="admin-field-label">Sort order</label>
+            <input type="number" name="sort_order" value="{{ old('sort_order', $item->sort_order ?? 0) }}" class="admin-input">
         </div>
-        <div class="flex items-end pb-2">
+        <div class="rounded-xl border border-zinc-200 bg-zinc-50/80 p-4 space-y-3">
+            <div>
+                <p class="admin-field-label">Visibility & storefront</p>
+                <p class="admin-help !mt-1">Control where this pack appears and what shoppers can see.</p>
+            </div>
             <label class="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $item->is_active ?? true))>
                 Active
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="show_on_teamwear" value="1" @checked(old('show_on_teamwear', $item->show_on_teamwear ?? true))>
+                Show on Teamwear
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="show_on_catalog" value="1" @checked(old('show_on_catalog', $item->show_on_catalog ?? false))>
+                Show on Catalog
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="show_price" value="1" @checked(old('show_price', $item->show_price ?? true))>
+                Show price
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="show_preorder" value="1" @checked(old('show_preorder', $item->show_preorder ?? true))>
+                Show preorder
             </label>
         </div>
     </div>
@@ -221,10 +282,10 @@
         <div id="teamwear-image-previews" class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 hidden"></div>
     </div>
 
-    <div class="flex gap-3">
-        <button class="px-5 py-2.5 rounded-xl bg-zinc-950 text-white text-sm font-bold">Save</button>
-        <a href="{{ route('admin.teamwear.index') }}" class="px-5 py-2.5 rounded-xl border border-zinc-200 text-sm font-bold">Cancel</a>
-    </div>
+    @include('admin.partials.form-actions', [
+        'saveLabel' => 'Save teamwear',
+        'cancelUrl' => route('admin.teamwear.index'),
+    ])
 </form>
 
 @if ($item->exists)
@@ -488,3 +549,52 @@
 })();
 </script>
 @endsection
+
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/js/tom-select.complete.min.js"></script>
+<script>
+(() => {
+    if (typeof TomSelect === 'undefined') return;
+    const tree = @json($categoryTree ?? []);
+    const selected = @json($selectedCategoryPath ?? ['category_id' => null, 'subcategory_id' => null]);
+    const categoryEl = document.getElementById('tw-category-select');
+    const subEl = document.getElementById('tw-subcategory-select');
+    if (!categoryEl || !subEl) return;
+
+    const tomOpts = { create: false, allowEmptyOption: true };
+    const categorySelect = new TomSelect(categoryEl, {
+        ...tomOpts,
+        placeholder: 'Search category…',
+        options: tree.map((c) => ({ value: String(c.id), text: c.name })),
+    });
+    const subSelect = new TomSelect(subEl, {
+        ...tomOpts,
+        placeholder: 'Search subcategory…',
+    });
+
+    const fillSubcategories = (categoryId, preferredSubId = null) => {
+        const category = tree.find((c) => String(c.id) === String(categoryId));
+        subSelect.clear(true);
+        subSelect.clearOptions();
+        if (!category) {
+            subSelect.disable();
+            return;
+        }
+        subSelect.enable();
+        subSelect.addOptions(category.subcategories.map((s) => ({ value: String(s.id), text: s.name })));
+        if (preferredSubId) {
+            subSelect.setValue(String(preferredSubId), true);
+        }
+    };
+
+    categorySelect.on('change', (value) => fillSubcategories(value));
+
+    if (selected.category_id) {
+        categorySelect.setValue(String(selected.category_id), true);
+        fillSubcategories(selected.category_id, selected.subcategory_id);
+    } else {
+        subSelect.disable();
+    }
+})();
+</script>
+@endpush

@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Trash2,
   Truck,
-  ShieldCheck,
   Heart,
   SlidersHorizontal,
   CheckCircle2,
@@ -39,9 +38,12 @@ import {
   fetchProducts,
   fetchCategories,
   fetchBanners,
+  fetchContentBlocks,
   fetchTeamwear,
+  fetchTeamwearCategories,
   fetchTeamwearItem,
   fetchSchools,
+  fetchTags,
   placeOrder,
   registerMember,
   loginMember,
@@ -52,11 +54,21 @@ import {
   updateMemberPassword,
   getMemberToken,
   type ApiBanner,
+  type ApiCategory,
   type ApiMember,
   type ApiOrder,
   type ApiSchool,
+  type ApiTag,
+  type ApiTeamwearCategory,
   type ApiTeamwearItem,
 } from '@/lib/api';
+import {
+  blockBody,
+  blockStyle,
+  blockUrl,
+  indexContentBlocks,
+  type ContentBlockMap,
+} from '@/lib/content-blocks';
 import { mapApiProduct, mapApiTaxonomy } from '@/lib/map-api-product';
 import { isValidPhone, PHONE_ERROR, sanitizePhoneInput } from '@/lib/phone';
 import { buildWhatsAppUrl, getWhatsAppNumber, openWhatsApp } from '@/lib/whatsapp';
@@ -64,10 +76,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import GarmentVisual from '@/components/GarmentVisual';
 import HeroBannerSlider from '@/components/HeroBannerSlider';
 import ProductMedia, { getProductGalleryUrls } from '@/components/ProductMedia';
+import TeamwearCatalogSection from '@/components/TeamwearCatalogSection';
 import TeamwearPreorderModal from '@/components/TeamwearPreorderModal';
 import TeamwearSection from '@/components/TeamwearSection';
 import ShareRow from '@/components/ShareRow';
 import SizeChartTable, { hasSizeChart } from '@/components/SizeChartTable';
+import PaginationControls from '@/components/PaginationControls';
 import { openFacebookShare, openWhatsAppShare } from '@/components/SocialShareIcons';
 
 export interface CartItem {
@@ -103,6 +117,7 @@ type ActiveView =
   | 'about'
   | 'contact'
   | 'teamwear'
+  | 'teamwearCatalog'
   | 'teamwearPdp'
   | 'wishlist'
   | 'memberOrders'
@@ -111,6 +126,7 @@ type ActiveView =
 type SidebarTaxonomy = typeof SIDEBAR_TAXONOMY;
 
 const ALL_SIZES: SizeOption[] = ['XS', 'S', 'M', 'L', 'XL', '2XL'];
+const SHOP_PAGE_SIZE = 16;
 const ROUTABLE_VIEWS: ActiveView[] = [
   'home',
   'shop',
@@ -120,6 +136,19 @@ const ROUTABLE_VIEWS: ActiveView[] = [
   'teamwear',
   'wishlist',
 ];
+
+const HASH_TO_VIEW: Record<string, ActiveView> = {
+  home: 'home',
+  shop: 'shop',
+  cart: 'cart',
+  about: 'about',
+  contact: 'contact',
+  teamwear: 'teamwear',
+  'teamwear-catalog': 'teamwearCatalog',
+  wishlist: 'wishlist',
+  memberOrders: 'memberOrders',
+  memberAccount: 'memberAccount',
+};
 const EMPTY_CUSTOMER: CustomerCheckoutDetails = {
   firstName: '',
   lastName: '',
@@ -149,6 +178,9 @@ function parseLocationHash(): {
     const slug = decodeURIComponent(raw.slice('teamwear/'.length));
     return { view: 'teamwearPdp', productSlug: null, teamwearSlug: slug || null };
   }
+  if (HASH_TO_VIEW[raw]) {
+    return { view: HASH_TO_VIEW[raw], productSlug: null, teamwearSlug: null };
+  }
   if ((ROUTABLE_VIEWS as string[]).includes(raw)) {
     return { view: raw as ActiveView, productSlug: null, teamwearSlug: null };
   }
@@ -166,6 +198,9 @@ function hashForView(
   }
   if (view === 'teamwearPdp') {
     return teamwearSlug ? `#teamwear/${encodeURIComponent(teamwearSlug)}` : '#teamwear';
+  }
+  if (view === 'teamwearCatalog') {
+    return '#teamwear-catalog';
   }
   return `#${view}`;
 }
@@ -214,12 +249,16 @@ export default function HeyrakiEcommerceStore() {
   const [selectedSizeFilter, setSelectedSizeFilter] = useState<SizeOption | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
+  const [shopPage, setShopPage] = useState(1);
 
   // Catalog from Laravel API
   const [products, setProducts] = useState<Product[]>([]);
   const [sidebarTaxonomy, setSidebarTaxonomy] = useState<SidebarTaxonomy>(SIDEBAR_TAXONOMY);
+  const [apiCategories, setApiCategories] = useState<ApiCategory[]>([]);
   const [banners, setBanners] = useState<ApiBanner[]>([]);
   const [teamwearItems, setTeamwearItems] = useState<ApiTeamwearItem[]>([]);
+  const [teamwearCategories, setTeamwearCategories] = useState<ApiTeamwearCategory[]>([]);
+  const [contentBlocks, setContentBlocks] = useState<ContentBlockMap>({});
   const [schools, setSchools] = useState<ApiSchool[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -227,7 +266,9 @@ export default function HeyrakiEcommerceStore() {
   // Product Detail Page (PDP) State
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedTeamwear, setSelectedTeamwear] = useState<ApiTeamwearItem | null>(null);
-  const [teamwearImageIndex, setTeamwearImageIndex] = useState(0);
+  const [teamwearSecondaryIndex, setTeamwearSecondaryIndex] = useState(0);
+  const [teamwearZoomIndex, setTeamwearZoomIndex] = useState<number | null>(null);
+  const [teamwearZoomScaled, setTeamwearZoomScaled] = useState(false);
   const [teamwearPreorderOpen, setTeamwearPreorderOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [selectedSize, setSelectedSize] = useState<SizeOption>('XL');
@@ -237,7 +278,8 @@ export default function HeyrakiEcommerceStore() {
   const [pdpZoomScaled, setPdpZoomScaled] = useState(false);
   const [favourites, setFavourites] = useState<string[]>([]);
   const [recommendCarouselOffset, setRecommendCarouselOffset] = useState(0);
-  const [homeTeeTab, setHomeTeeTab] = useState<'ALL' | 'STREET' | 'ACTIVE' | 'LIMITED'>('ALL');
+  const [homeTeeTab, setHomeTeeTab] = useState<string>('ALL');
+  const [catalogTags, setCatalogTags] = useState<ApiTag[]>([]);
 
   // Modals (Page 4 Added to Cart, Size Guide, In-Store Stock, Dummy Auth)
   const [addedToCartModalItem, setAddedToCartModalItem] = useState<CartItem | null>(null);
@@ -303,6 +345,14 @@ export default function HeyrakiEcommerceStore() {
     () => banners.find((b) => b.placement === 'home_secondary') || null,
     [banners]
   );
+  const featuredBanners = useMemo(
+    () =>
+      banners
+        .filter((b) => b.placement === 'home_featured')
+        .slice()
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [banners]
+  );
   const teamwearBanners = useMemo(
     () =>
       banners
@@ -349,6 +399,66 @@ export default function HeyrakiEcommerceStore() {
     }));
   }, [products]);
 
+  const footerShopCategories = useMemo(() => {
+    const parents = [...apiCategories]
+      .filter((c) => c.type === 'category')
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+
+    const links: { key: string; label: string; category: string; subcategory: string }[] = [];
+
+    for (const parent of parents) {
+      const children = [...(parent.children || [])]
+        .filter((s) => s.type === 'subcategory' && s.show_in_footer)
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+
+      for (const sub of children) {
+        links.push({
+          key: `${parent.id}-${sub.id}`,
+          label: `${parent.name} · ${sub.name}`,
+          category: parent.name,
+          subcategory: sub.name,
+        });
+      }
+    }
+
+    return links;
+  }, [apiCategories]);
+
+  const footerSeriesLinks = useMemo(() => {
+    const parents = [...apiCategories]
+      .filter((c) => c.type === 'category')
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+
+    const links: { key: string; label: string; category: string; subcategory: string }[] = [];
+
+    for (const parent of parents) {
+      const children = [...(parent.children || [])]
+        .filter((s) => s.type === 'subcategory' && s.show_in_series)
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+
+      for (const sub of children) {
+        links.push({
+          key: `series-${parent.id}-${sub.id}`,
+          label: sub.name,
+          category: parent.name,
+          subcategory: sub.name,
+        });
+      }
+    }
+
+    return links;
+  }, [apiCategories]);
+
+  const teamwearHubItems = useMemo(
+    () => teamwearItems.filter((item) => item.show_on_teamwear !== false),
+    [teamwearItems]
+  );
+
+  const teamwearCatalogItems = useMemo(
+    () => teamwearItems.filter((item) => Boolean(item.show_on_catalog)),
+    [teamwearItems]
+  );
+
   useEffect(() => {
     let cancelled = false;
 
@@ -356,26 +466,46 @@ export default function HeyrakiEcommerceStore() {
       setCatalogLoading(true);
       setCatalogError(null);
       try {
-        const [apiProducts, apiCategories, apiBanners, apiTeamwear, apiSchools] =
-          await Promise.all([
-            fetchProducts(),
-            fetchCategories(),
-            fetchBanners(),
-            fetchTeamwear(),
-            fetchSchools(),
-          ]);
+        const [
+          apiProducts,
+          apiCategories,
+          apiBanners,
+          apiTeamwear,
+          apiTeamwearCats,
+          apiSchools,
+          apiBlocks,
+          apiTags,
+        ] = await Promise.all([
+          fetchProducts(),
+          fetchCategories(),
+          fetchBanners(),
+          fetchTeamwear(),
+          fetchTeamwearCategories().catch(() => []),
+          fetchSchools(),
+          fetchContentBlocks().catch(() => []),
+          fetchTags().catch(() => []),
+        ]);
         if (cancelled) return;
         setProducts(apiProducts.map(mapApiProduct));
+        setApiCategories(apiCategories);
         const mappedTaxonomy = mapApiTaxonomy(apiCategories);
         setSidebarTaxonomy(mappedTaxonomy.length > 0 ? mappedTaxonomy : SIDEBAR_TAXONOMY);
         setBanners(apiBanners);
         setTeamwearItems(apiTeamwear);
+        setTeamwearCategories(apiTeamwearCats);
         setSchools(apiSchools);
+        setContentBlocks(indexContentBlocks(apiBlocks));
+        setCatalogTags(apiTags);
+        setHomeTeeTab((prev) =>
+          prev === 'ALL' || apiTags.some((t) => t.name === prev) ? prev : 'ALL'
+        );
       } catch (err) {
         if (cancelled) return;
         setCatalogError(err instanceof Error ? err.message : 'Failed to load catalog');
         setProducts([]);
+        setApiCategories([]);
         setTeamwearItems([]);
+        setTeamwearCategories([]);
         setSchools([]);
       } finally {
         if (!cancelled) setCatalogLoading(false);
@@ -613,6 +743,9 @@ export default function HeyrakiEcommerceStore() {
       setPendingTeamwearSlug(null);
       setSelectedTeamwear(null);
       setTeamwearPreorderOpen(false);
+      setTeamwearZoomIndex(null);
+      setTeamwearZoomScaled(false);
+      setTeamwearSecondaryIndex(0);
     } else if (teamwearSlug) {
       setPendingTeamwearSlug(teamwearSlug);
     }
@@ -643,9 +776,11 @@ export default function HeyrakiEcommerceStore() {
   };
 
   const openTeamwearDetail = (item: ApiTeamwearItem) => {
+    setTeamwearSecondaryIndex(0);
+    setTeamwearZoomIndex(null);
+    setTeamwearZoomScaled(false);
     setSelectedTeamwear(item);
     setPendingTeamwearSlug(item.slug);
-    setTeamwearImageIndex(0);
     setTeamwearPreorderOpen(false);
     setShareCopied(false);
     navigateTo('teamwearPdp', null, item.slug);
@@ -875,6 +1010,29 @@ export default function HeyrakiEcommerceStore() {
     sortBy,
   ]);
 
+  useEffect(() => {
+    setShopPage(1);
+  }, [
+    selectedCategory,
+    selectedSubcategory,
+    selectedSeriesId,
+    selectedDropId,
+    selectedSizeFilter,
+    searchQuery,
+    sortBy,
+  ]);
+
+  const shopTotalPages = Math.max(1, Math.ceil(filteredProducts.length / SHOP_PAGE_SIZE));
+  const shopSafePage = Math.min(shopPage, shopTotalPages);
+  const paginatedShopProducts = useMemo(
+    () =>
+      filteredProducts.slice(
+        (shopSafePage - 1) * SHOP_PAGE_SIZE,
+        shopSafePage * SHOP_PAGE_SIZE
+      ),
+    [filteredProducts, shopSafePage]
+  );
+
   // Cart Calculations
   const totalCartItems = useMemo(
     () => cart.reduce((acc, item) => acc + item.quantity, 0),
@@ -887,7 +1045,21 @@ export default function HeyrakiEcommerceStore() {
 
   // Add to Cart Handler -> Opens Page 4 "Added To Cart" Modal Overlay
   const handleAddToCart = (product: Product, size: SizeOption) => {
-    const newItem: CartItem = { product, size, quantity: 1 };
+    const maxStock =
+      product.onlineSizeStocks?.[size] ?? product.sizeStocks?.[size] ?? 0;
+    if (maxStock <= 0) {
+      window.alert(`Size ${size} is out of stock.`);
+      return;
+    }
+
+    const existing = cart.find((i) => i.product.id === product.id && i.size === size);
+    if (existing && existing.quantity >= maxStock) {
+      window.alert(`Only ${maxStock} in stock for size ${size}.`);
+      return;
+    }
+
+    const nextQty = (existing?.quantity ?? 0) + 1;
+    const newItem: CartItem = { product, size, quantity: nextQty };
     setCart((prev) => {
       const existingIndex = prev.findIndex(
         (i) => i.product.id === product.id && i.size === size
@@ -896,34 +1068,46 @@ export default function HeyrakiEcommerceStore() {
         const updated = [...prev];
         updated[existingIndex] = {
           ...updated[existingIndex],
-          quantity: updated[existingIndex].quantity + 1,
+          quantity: Math.min(updated[existingIndex].quantity + 1, maxStock),
         };
         return updated;
       }
-      return [...prev, newItem];
+      return [...prev, { product, size, quantity: 1 }];
     });
     setAddedToCartModalItem(newItem);
     setCompletedReceipt(null);
   };
+
+  const maxOnlineStockFor = (product: Product, size: SizeOption) =>
+    product.onlineSizeStocks?.[size] ?? product.sizeStocks?.[size] ?? 0;
 
   const handleUpdateQuantity = (productId: string, size: SizeOption, quantity: number) => {
     if (quantity <= 0) {
       handleRemoveFromCart(productId, size);
       return;
     }
-    setCart((prev) =>
-      prev.map((item) => {
+    setCart((prev) => {
+      let stockWarning: string | null = null;
+      const next = prev.map((item) => {
         if (item.product.id !== productId || item.size !== size) {
           return item;
         }
-        const maxStock =
-          item.product.onlineSizeStocks?.[size] ??
-          item.product.sizeStocks?.[size] ??
-          10;
-        const nextQty = Math.min(quantity, Math.max(1, maxStock));
-        return { ...item, quantity: nextQty };
-      })
-    );
+        const maxStock = maxOnlineStockFor(item.product, size);
+        if (maxStock <= 0) {
+          stockWarning = `Size ${size} is out of stock.`;
+          return { ...item, quantity: 1 };
+        }
+        if (quantity > maxStock) {
+          stockWarning = `Only ${maxStock} in stock for size ${size}.`;
+          return { ...item, quantity: maxStock };
+        }
+        return { ...item, quantity };
+      });
+      if (stockWarning) {
+        window.setTimeout(() => window.alert(stockWarning), 0);
+      }
+      return next;
+    });
   };
 
   const handleRemoveFromCart = (productId: string, size: SizeOption) => {
@@ -1096,15 +1280,17 @@ export default function HeyrakiEcommerceStore() {
       {/* Top Utility Auth Bar */}
       <div className="bg-zinc-950 text-zinc-300 py-2 text-xs">
         <div className="w-full px-3 sm:px-4 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 font-mono text-[11px] text-zinc-400">
-            <span className="text-white font-semibold">LKR (Rs.)</span>
-            <span aria-hidden="true">·</span>
-            <span>Free Islandwide Express Shipping</span>
-            <span aria-hidden="true" className="hidden md:inline">·</span>
-            <span className="hidden md:inline text-zinc-300">
-              280 GSM Heavyweight Cotton Archive
-            </span>
-          </div>
+          <div
+            className="flex items-center gap-2.5 font-mono text-[11px] text-zinc-400"
+            style={blockStyle(contentBlocks, 'header.utility')}
+            dangerouslySetInnerHTML={{
+              __html: blockBody(
+                contentBlocks,
+                'header.utility',
+                'LKR (Rs.) · Free Islandwide Express Shipping · 280 GSM Heavyweight Cotton Archive'
+              ),
+            }}
+          />
           <div className="flex items-center gap-4 text-[11px]">
             {member ? (
               <>
@@ -1196,6 +1382,16 @@ export default function HeyrakiEcommerceStore() {
               }`}
             >
               Teamwear
+            </button>
+            <button
+              onClick={() => navigateTo('teamwearCatalog')}
+              className={`py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'teamwearCatalog'
+                  ? 'text-zinc-950 font-bold border-b-2 border-zinc-950'
+                  : 'hover:text-zinc-950'
+              }`}
+            >
+              Teamwear Catalog
             </button>
             <button
               onClick={() => navigateTo('about')}
@@ -1341,6 +1537,12 @@ export default function HeyrakiEcommerceStore() {
                 Teamwear & Event T-Shirts
               </button>
               <button
+                onClick={() => navigateTo('teamwearCatalog')}
+                className="text-left py-2 border-b border-zinc-100"
+              >
+                Teamwear Catalog
+              </button>
+              <button
                 onClick={() => navigateTo('about')}
                 className="text-left py-2 border-b border-zinc-100"
               >
@@ -1417,11 +1619,18 @@ export default function HeyrakiEcommerceStore() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
               <div className="lg:col-span-3 bg-white rounded-2xl border border-zinc-200/90 p-6 sm:p-7 flex flex-col justify-between space-y-6 shadow-[0_8px_24px_rgba(15,15,20,0.03)]">
                 <div className="space-y-3">
-                  <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-500">
-                    01. LIMITED RELEASE
+                  <p
+                    className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-500"
+                    style={blockStyle(contentBlocks, 'home.drops_eyebrow')}
+                  >
+                    {blockBody(contentBlocks, 'home.drops_eyebrow', '01. LIMITED RELEASE')}
                   </p>
-                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
-                    {secondaryBanner?.title || 'Explore The Latest Drops'}
+                  <h2
+                    className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950"
+                    style={blockStyle(contentBlocks, 'home.drops_title')}
+                  >
+                    {secondaryBanner?.title ||
+                      blockBody(contentBlocks, 'home.drops_title', 'Explore The Latest Drops')}
                   </h2>
                   <p className="text-xs font-mono text-zinc-700 font-semibold pt-1">
                     {secondaryBanner?.subtitle || '280 GSM Signature Tee Series'}
@@ -1519,17 +1728,38 @@ export default function HeyrakiEcommerceStore() {
             {/* Editorial Header & Interactive Segmented Filter Bar */}
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 mb-10 border-b border-zinc-200/80">
               <div className="space-y-2 max-w-xl">
-                <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-500">
-                  02. CURATED T-SHIRT ARCHIVE · COLOMBO STUDIO
+                <p
+                  className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-500"
+                  style={blockStyle(contentBlocks, 'home.featured_eyebrow')}
+                >
+                  {blockBody(
+                    contentBlocks,
+                    'home.featured_eyebrow',
+                    '02. CURATED T-SHIRT ARCHIVE · COLOMBO STUDIO'
+                  )}
                 </p>
                 <h2
                   className="text-2xl sm:text-4xl font-extrabold tracking-tight text-zinc-950"
-                  style={{ textWrap: 'balance' }}
+                  style={{
+                    textWrap: 'balance',
+                    ...blockStyle(contentBlocks, 'home.featured_title'),
+                  }}
                 >
-                  Signature Heavyweight & Kinetic Tees
+                  {blockBody(
+                    contentBlocks,
+                    'home.featured_title',
+                    'Signature Heavyweight & Kinetic Tees'
+                  )}
                 </h2>
-                <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-                  Precision-cut from 280 GSM combed single-jersey cotton and breathable 175 GSM AeroMesh. Hover any garment to inspect in 3D or flip 180° between front and back prints.
+                <p
+                  className="text-xs sm:text-sm text-zinc-600 leading-relaxed"
+                  style={blockStyle(contentBlocks, 'home.featured_body')}
+                >
+                  {blockBody(
+                    contentBlocks,
+                    'home.featured_body',
+                    'Precision-cut from 280 GSM combed single-jersey cotton and breathable 175 GSM AeroMesh. Hover any garment to inspect in 3D or flip 180° between front and back prints.'
+                  )}
                 </p>
               </div>
 
@@ -1538,16 +1768,15 @@ export default function HeyrakiEcommerceStore() {
                 <div
                   role="tablist"
                   aria-label="Filter featured T-shirts"
-                  className="inline-flex items-center gap-1 p-1 bg-[#EFECE6] border border-zinc-200/90 rounded-xl"
+                  className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#EFECE6] border border-zinc-200/90 rounded-xl"
                 >
-                  {(
-                    [
-                      { id: 'ALL', label: 'All Tees' },
-                      { id: 'STREET', label: '280 GSM Street' },
-                      { id: 'ACTIVE', label: 'AeroGrid Gym' },
-                      { id: 'LIMITED', label: 'Limited Drop' },
-                    ] as const
-                  ).map((tab) => {
+                  {[
+                    { id: 'ALL', label: 'All Tees' },
+                    ...catalogTags.map((tag) => ({
+                      id: tag.name,
+                      label: tag.name,
+                    })),
+                  ].map((tab) => {
                     const active = homeTeeTab === tab.id;
                     return (
                       <button
@@ -1576,6 +1805,16 @@ export default function HeyrakiEcommerceStore() {
                 </button>
               </div>
             </div>
+
+            {featuredBanners.length > 0 && (
+              <div className="mb-10 relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen px-3 sm:px-4">
+                <HeroBannerSlider
+                  banners={featuredBanners}
+                  variant="section"
+                  onShopFallback={() => openShopWithFilter({ subcategory: 'T-Shirts' })}
+                />
+              </div>
+            )}
 
             {/* Clean Modern 4-Column Architectural Product Grid */}
             <AnimatePresence mode="popLayout">
@@ -1837,33 +2076,6 @@ export default function HeyrakiEcommerceStore() {
                   </div>
                 ))}
 
-                {/* T-Shirt Fit & GSM Series Quick Filter in Sidebar */}
-                <div className="pt-4 border-t border-zinc-200">
-                  <p className="text-xs font-extrabold text-zinc-950 mb-2.5">
-                    T-Shirt Series & Fit
-                  </p>
-                  <ul className="space-y-1.5 pl-2 border-l border-zinc-200">
-                    {TEE_FIT_SERIES.map((series) => (
-                      <li key={series.id}>
-                        <button
-                          onClick={() =>
-                            openShopWithFilter({
-                              seriesId: series.id,
-                            })
-                          }
-                          className={`text-xs text-left transition-colors cursor-pointer ${
-                            selectedSeriesId === series.id
-                              ? 'font-bold text-zinc-950 underline'
-                              : 'text-zinc-600 hover:text-zinc-950'
-                          }`}
-                        >
-                          {series.seriesName}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
                 {/* Size Filter */}
                 <div className="pt-5 mt-5 border-t border-zinc-200">
                   <div className="flex items-center justify-between mb-2">
@@ -1995,7 +2207,7 @@ export default function HeyrakiEcommerceStore() {
                     layout
                     className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6"
                   >
-                    {filteredProducts.map((product, idx) => {
+                    {paginatedShopProducts.map((product, idx) => {
                       const isFav = favourites.includes(product.id);
                       const defaultQuickSize: SizeOption = product.availableSizes.includes('L')
                         ? 'L'
@@ -2099,6 +2311,18 @@ export default function HeyrakiEcommerceStore() {
                   </motion.div>
                 </AnimatePresence>
               )}
+              {filteredProducts.length > 0 ? (
+                <div className="mt-8 space-y-3">
+                  <p className="text-center text-xs text-zinc-500 font-mono">
+                    Page {shopSafePage} of {shopTotalPages} · {filteredProducts.length} products
+                  </p>
+                  <PaginationControls
+                    page={shopSafePage}
+                    totalPages={shopTotalPages}
+                    onPageChange={setShopPage}
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
         </main>
@@ -2156,12 +2380,17 @@ export default function HeyrakiEcommerceStore() {
               {(() => {
                 const gallery = getProductGalleryUrls(selectedProduct);
                 const hasGallery = gallery.length > 0;
-                const thumbCount = hasGallery ? gallery.length : 3;
+                // Thumbnails = sub images only (skip main / index 0)
+                const thumbIndices = hasGallery
+                  ? gallery.map((_, i) => i).filter((i) => i > 0)
+                  : [1, 2];
+                const maxGalleryIndex = hasGallery
+                  ? Math.max(gallery.length - 1, 0)
+                  : 2;
                 const safeSecondary = Math.min(
-                  Math.max(pdpSecondaryIndex, 0),
-                  Math.max(thumbCount - 1, 0)
+                  Math.max(pdpSecondaryIndex, thumbIndices.length > 0 ? 1 : 0),
+                  maxGalleryIndex
                 );
-                const secondaryIndex = safeSecondary;
                 const fallbackViews = ['front', 'back', 'detail'] as const;
 
                 return (
@@ -2188,20 +2417,20 @@ export default function HeyrakiEcommerceStore() {
                           Zoom
                         </span>
                       </div>
-                      {/* Secondary — any gallery image via thumbnails */}
+                      {/* Secondary — sub images via thumbnails */}
                       <div className="relative aspect-[3/4] group">
                         <button
                           type="button"
                           className="absolute inset-0 z-[1] cursor-zoom-in"
                           onClick={() => {
                             setPdpZoomScaled(false);
-                            setPdpZoomIndex(hasGallery ? secondaryIndex : safeSecondary);
+                            setPdpZoomIndex(safeSecondary);
                           }}
                           aria-label="Zoom selected image"
                         />
                         <ProductMedia
                           product={selectedProduct}
-                          imageIndex={hasGallery ? secondaryIndex : undefined}
+                          imageIndex={hasGallery ? safeSecondary : undefined}
                           view={fallbackViews[Math.min(safeSecondary, 2)]}
                         />
                         <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-xl bg-white/95 border border-zinc-200 px-3 py-2 text-[11px] font-bold shadow-sm">
@@ -2211,36 +2440,38 @@ export default function HeyrakiEcommerceStore() {
                       </div>
                     </div>
 
-                    {/* All product images as thumbnails (swap secondary pane only) */}
-                    <div
-                      className={`grid gap-3 sm:gap-4 mt-4 ${
-                        thumbCount <= 3
-                          ? 'grid-cols-3 sm:w-3/5'
-                          : thumbCount === 4
-                            ? 'grid-cols-4'
-                            : 'grid-cols-4 sm:grid-cols-5'
-                      }`}
-                    >
-                      {Array.from({ length: thumbCount }).map((_, idx) => (
-                        <button
-                          key={hasGallery ? gallery[idx] : `angle-${idx}`}
-                          type="button"
-                          onClick={() => setPdpSecondaryIndex(idx)}
-                          className={`aspect-square bg-[#F3F0EA] rounded-xl overflow-hidden border transition-all cursor-pointer ${
-                            safeSecondary === idx
-                              ? 'border-zinc-950 ring-2 ring-zinc-950/15 shadow-sm'
-                              : 'border-zinc-200/90 opacity-75 hover:opacity-100 hover:border-zinc-400'
-                          }`}
-                        >
-                          <ProductMedia
-                            product={selectedProduct}
-                            imageIndex={hasGallery ? idx : undefined}
-                            view={fallbackViews[Math.min(idx, 2)]}
-                            showSpecTag={false}
-                          />
-                        </button>
-                      ))}
-                    </div>
+                    {/* Sub images only (main already shown above) */}
+                    {thumbIndices.length > 0 && (
+                      <div
+                        className={`grid gap-3 sm:gap-4 mt-4 ${
+                          thumbIndices.length <= 3
+                            ? 'grid-cols-3 sm:w-3/5'
+                            : thumbIndices.length === 4
+                              ? 'grid-cols-4'
+                              : 'grid-cols-4 sm:grid-cols-5'
+                        }`}
+                      >
+                        {thumbIndices.map((idx) => (
+                          <button
+                            key={hasGallery ? gallery[idx] : `angle-${idx}`}
+                            type="button"
+                            onClick={() => setPdpSecondaryIndex(idx)}
+                            className={`aspect-square bg-[#F3F0EA] rounded-xl overflow-hidden border transition-all cursor-pointer ${
+                              safeSecondary === idx
+                                ? 'border-zinc-950 ring-2 ring-zinc-950/15 shadow-sm'
+                                : 'border-zinc-200/90 opacity-75 hover:opacity-100 hover:border-zinc-400'
+                            }`}
+                          >
+                            <ProductMedia
+                              product={selectedProduct}
+                              imageIndex={hasGallery ? idx : undefined}
+                              view={fallbackViews[Math.min(idx, 2)]}
+                              showSpecTag={false}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </>
                 );
               })()}
@@ -2318,15 +2549,10 @@ export default function HeyrakiEcommerceStore() {
                     selectedProduct.onlineSizeStocks?.[selectedSize] ??
                     selectedProduct.sizeStocks?.[selectedSize] ??
                     (selectedProduct.availableSizes.includes(selectedSize) ? 1 : 0);
+                  if (selectedQty > 0) return null;
                   return (
-                    <p
-                      className={`text-xs font-semibold tabular-nums ${
-                        selectedQty > 0 ? 'text-emerald-700' : 'text-rose-600'
-                      }`}
-                    >
-                      {selectedQty > 0
-                        ? `${selectedQty} in stock online (size ${selectedSize})`
-                        : `Out of stock online (size ${selectedSize})`}
+                    <p className="text-xs font-semibold text-rose-600">
+                      Out of stock (size {selectedSize})
                     </p>
                   );
                 })()}
@@ -2629,56 +2855,82 @@ export default function HeyrakiEcommerceStore() {
                       </div>
 
                       {/* Quantity stepper */}
-                      <div className="pt-2 flex items-center gap-4">
-                        {(() => {
-                          const maxStock =
-                            item.product.onlineSizeStocks?.[item.size] ??
-                            item.product.sizeStocks?.[item.size] ??
-                            10;
-                          const atMin = item.quantity <= 1;
-                          const atMax = item.quantity >= maxStock;
-                          return (
-                            <div className="inline-flex items-center rounded-xl border border-zinc-200/90 bg-zinc-50 overflow-hidden">
-                              <button
-                                type="button"
-                                aria-label="Decrease quantity"
-                                disabled={atMin}
-                                onClick={() =>
-                                  handleUpdateQuantity(
-                                    item.product.id,
-                                    item.size,
-                                    item.quantity - 1
-                                  )
-                                }
-                                className="p-2 text-zinc-950 hover:bg-zinc-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                              >
-                                <Minus className="w-3.5 h-3.5" />
-                              </button>
-                              <span className="min-w-[2.25rem] text-center text-xs font-mono font-bold tabular-nums text-zinc-950">
-                                {item.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                aria-label="Increase quantity"
-                                disabled={atMax}
-                                onClick={() =>
-                                  handleUpdateQuantity(
-                                    item.product.id,
-                                    item.size,
-                                    item.quantity + 1
-                                  )
-                                }
-                                className="p-2 text-zinc-950 hover:bg-zinc-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          );
-                        })()}
+                      <div className="pt-2 flex flex-col gap-1.5">
+                        <div className="flex items-center gap-4">
+                          {(() => {
+                            const maxStock = maxOnlineStockFor(item.product, item.size);
+                            const atMin = item.quantity <= 1;
+                            const atMax = maxStock > 0 && item.quantity >= maxStock;
+                            return (
+                              <div className="inline-flex items-center rounded-xl border border-zinc-200/90 bg-zinc-50 overflow-hidden">
+                                <button
+                                  type="button"
+                                  aria-label="Decrease quantity"
+                                  disabled={atMin}
+                                  onClick={() =>
+                                    handleUpdateQuantity(
+                                      item.product.id,
+                                      item.size,
+                                      item.quantity - 1
+                                    )
+                                  }
+                                  className="p-2 text-zinc-950 hover:bg-zinc-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="min-w-[2.25rem] text-center text-xs font-mono font-bold tabular-nums text-zinc-950">
+                                  {item.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label="Increase quantity"
+                                  onClick={() => {
+                                    if (atMax || maxStock <= 0) {
+                                      window.alert(
+                                        maxStock <= 0
+                                          ? `Size ${item.size} is out of stock.`
+                                          : `Only ${maxStock} in stock for size ${item.size}.`
+                                      );
+                                      return;
+                                    }
+                                    handleUpdateQuantity(
+                                      item.product.id,
+                                      item.size,
+                                      item.quantity + 1
+                                    );
+                                  }}
+                                  className={`p-2 text-zinc-950 hover:bg-zinc-100 cursor-pointer ${
+                                    atMax || maxStock <= 0 ? 'opacity-40' : ''
+                                  }`}
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })()}
 
-                        <span className="text-xs font-mono font-extrabold tabular-nums text-zinc-950">
-                          Subtotal: {formatLKR(item.product.price * item.quantity)}
-                        </span>
+                          <span className="text-xs font-mono font-extrabold tabular-nums text-zinc-950">
+                            Subtotal: {formatLKR(item.product.price * item.quantity)}
+                          </span>
+                        </div>
+                        {(() => {
+                          const maxStock = maxOnlineStockFor(item.product, item.size);
+                          if (maxStock <= 0) {
+                            return (
+                              <p className="text-[11px] font-semibold text-rose-600">
+                                Out of stock (size {item.size})
+                              </p>
+                            );
+                          }
+                          if (item.quantity >= maxStock) {
+                            return (
+                              <p className="text-[11px] font-semibold text-amber-700">
+                                Maximum available: {maxStock} (size {item.size})
+                              </p>
+                            );
+                          }
+                          return null;
+                        })()}
                       </div>
                     </div>
                   </div>
@@ -3155,12 +3407,27 @@ export default function HeyrakiEcommerceStore() {
           />
           <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-10 space-y-10">
             <TeamwearSection
-              items={teamwearItems}
+              items={teamwearHubItems}
               schools={schools}
               loading={catalogLoading}
+              contentBlocks={contentBlocks}
               onOpenItem={openTeamwearDetail}
             />
           </div>
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 6a: TEAMWEAR CATALOG                                             */}
+      {/* ===================================================================== */}
+      {activeView === 'teamwearCatalog' && (
+        <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-10">
+          <TeamwearCatalogSection
+            items={teamwearCatalogItems}
+            categories={teamwearCategories}
+            loading={catalogLoading}
+            onOpenItem={openTeamwearDetail}
+          />
         </main>
       )}
 
@@ -3203,48 +3470,109 @@ export default function HeyrakiEcommerceStore() {
           </nav>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            <div className="lg:col-span-7 space-y-4">
-              <div className="aspect-[4/5] sm:aspect-[5/6] rounded-2xl border border-zinc-200/90 bg-[#F3F0EA] overflow-hidden shadow-[0_12px_32px_rgba(15,15,20,0.05)]">
-                {teamwearGalleryUrls[teamwearImageIndex] || teamwearGalleryUrls[0] ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={
-                      teamwearGalleryUrls[
-                        Math.min(teamwearImageIndex, teamwearGalleryUrls.length - 1)
-                      ]
-                    }
-                    alt={selectedTeamwear.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="h-full w-full bg-gradient-to-br from-zinc-200 to-zinc-100" />
-                )}
-              </div>
-              {teamwearGalleryUrls.length > 1 && (
-                <div
-                  className={`grid gap-3 ${
-                    teamwearGalleryUrls.length <= 4
-                      ? 'grid-cols-4 sm:w-4/5'
-                      : 'grid-cols-4 sm:grid-cols-5'
-                  }`}
-                >
-                  {teamwearGalleryUrls.map((url, idx) => (
-                    <button
-                      key={`${url}-${idx}`}
-                      type="button"
-                      onClick={() => setTeamwearImageIndex(idx)}
-                      className={`aspect-square rounded-xl overflow-hidden border bg-[#F3F0EA] cursor-pointer ${
-                        teamwearImageIndex === idx
-                          ? 'border-zinc-950 ring-2 ring-zinc-950/15'
-                          : 'border-zinc-200 opacity-80 hover:opacity-100'
-                      }`}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={url} alt="" className="h-full w-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="lg:col-span-7">
+              {(() => {
+                const gallery = teamwearGalleryUrls;
+                const hasGallery = gallery.length > 0;
+                const subGallery = hasGallery ? gallery.slice(1) : [];
+                const maxGalleryIndex = Math.max(gallery.length - 1, 0);
+                const safeSecondary = Math.min(
+                  Math.max(teamwearSecondaryIndex, subGallery.length > 0 ? 1 : 0),
+                  maxGalleryIndex
+                );
+                const mainUrl = gallery[0] || null;
+                const secondaryUrl = gallery[safeSecondary] || mainUrl;
+
+                return (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 rounded-2xl border border-zinc-200/90 bg-white overflow-hidden shadow-[0_12px_32px_rgba(15,15,20,0.05)]">
+                      <div className="relative aspect-[3/4] border-b sm:border-b-0 sm:border-r border-zinc-200/80 group bg-[#F3F0EA]">
+                        <button
+                          type="button"
+                          className="absolute inset-0 z-[1] cursor-zoom-in"
+                          onClick={() => {
+                            if (!mainUrl) return;
+                            setTeamwearZoomScaled(false);
+                            setTeamwearZoomIndex(0);
+                          }}
+                          aria-label="Zoom main image"
+                        />
+                        {mainUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={mainUrl}
+                            alt={selectedTeamwear.name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="h-full w-full bg-gradient-to-br from-zinc-200 to-zinc-100" />
+                        )}
+                        <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-xl bg-white/95 border border-zinc-200 px-3 py-2 text-[11px] font-bold shadow-sm">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                          Zoom
+                        </span>
+                      </div>
+                      <div className="relative aspect-[3/4] group bg-[#F3F0EA]">
+                        <button
+                          type="button"
+                          className="absolute inset-0 z-[1] cursor-zoom-in"
+                          onClick={() => {
+                            if (!secondaryUrl) return;
+                            setTeamwearZoomScaled(false);
+                            setTeamwearZoomIndex(safeSecondary);
+                          }}
+                          aria-label="Zoom selected image"
+                        />
+                        {secondaryUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={secondaryUrl}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="h-full w-full bg-gradient-to-br from-zinc-200 to-zinc-100" />
+                        )}
+                        <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-xl bg-white/95 border border-zinc-200 px-3 py-2 text-[11px] font-bold shadow-sm">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                          Zoom
+                        </span>
+                      </div>
+                    </div>
+
+                    {subGallery.length > 0 && (
+                      <div
+                        className={`grid gap-3 sm:gap-4 mt-4 ${
+                          subGallery.length <= 3
+                            ? 'grid-cols-3 sm:w-3/5'
+                            : subGallery.length === 4
+                              ? 'grid-cols-4'
+                              : 'grid-cols-4 sm:grid-cols-5'
+                        }`}
+                      >
+                        {subGallery.map((url, subIdx) => {
+                          const idx = subIdx + 1;
+                          return (
+                            <button
+                              key={`${url}-${idx}`}
+                              type="button"
+                              onClick={() => setTeamwearSecondaryIndex(idx)}
+                              className={`aspect-square bg-[#F3F0EA] rounded-xl overflow-hidden border transition-all cursor-pointer ${
+                                safeSecondary === idx
+                                  ? 'border-zinc-950 ring-2 ring-zinc-950/15 shadow-sm'
+                                  : 'border-zinc-200/90 opacity-75 hover:opacity-100 hover:border-zinc-400'
+                              }`}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={url} alt="" className="h-full w-full object-cover" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             <div className="lg:col-span-5 bg-white rounded-2xl border border-zinc-200/90 p-6 sm:p-8 shadow-[0_12px_32px_rgba(15,15,20,0.04)] space-y-6">
@@ -3270,11 +3598,13 @@ export default function HeyrakiEcommerceStore() {
               </div>
 
               <div className="pt-1">
-                <p className="text-2xl font-extrabold font-mono tabular-nums text-zinc-950">
-                  {selectedTeamwear.base_price != null
-                    ? `From ${formatLKR(selectedTeamwear.base_price)}`
-                    : 'Quote on request'}
-                </p>
+                {selectedTeamwear.show_price !== false && (
+                  <p className="text-2xl font-extrabold font-mono tabular-nums text-zinc-950">
+                    {selectedTeamwear.base_price != null
+                      ? `From ${formatLKR(selectedTeamwear.base_price)}`
+                      : 'Quote on request'}
+                  </p>
+                )}
                 <p className="text-[11px] text-zinc-500 mt-1">
                   Min qty {selectedTeamwear.min_quantity}
                   {selectedTeamwear.lead_time_days
@@ -3346,13 +3676,15 @@ export default function HeyrakiEcommerceStore() {
                 copied={shareCopied}
               />
 
-              <button
-                type="button"
-                onClick={() => setTeamwearPreorderOpen(true)}
-                className="w-full py-4 rounded-xl bg-zinc-950 text-white text-xs font-bold uppercase tracking-wider hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                Preorder
-              </button>
+              {selectedTeamwear.show_preorder !== false && (
+                <button
+                  type="button"
+                  onClick={() => setTeamwearPreorderOpen(true)}
+                  className="w-full py-4 rounded-xl bg-zinc-950 text-white text-xs font-bold uppercase tracking-wider hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  Preorder
+                </button>
+              )}
             </div>
           </div>
         </main>
@@ -3366,14 +3698,31 @@ export default function HeyrakiEcommerceStore() {
           {/* Hero Narrative Card */}
           <div className="rounded-3xl bg-zinc-950 text-white p-8 sm:p-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center shadow-xl">
             <div className="lg:col-span-7 space-y-4">
-              <p className="text-xs font-mono uppercase tracking-[0.22em] text-amber-400">
-                ABOUT US · HEYRAKI APPAREL ARCHIVE
+              <p
+                className="text-xs font-mono uppercase tracking-[0.22em] text-amber-400"
+                style={blockStyle(contentBlocks, 'about.hero_eyebrow')}
+              >
+                {blockBody(contentBlocks, 'about.hero_eyebrow', 'ABOUT US · HEYRAKI APPAREL ARCHIVE')}
               </p>
-              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
-                Heavyweight Box-Fit T-Shirts & Kinetic Streetwear Built To Endure.
+              <h1
+                className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]"
+                style={blockStyle(contentBlocks, 'about.hero_title')}
+              >
+                {blockBody(
+                  contentBlocks,
+                  'about.hero_title',
+                  'Heavyweight Box-Fit T-Shirts & Kinetic Streetwear Built To Endure.'
+                )}
               </h1>
-              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl">
-                Heyraki was founded with a singular mission: to engineer heavyweight t-shirts that never lose their structure, collar tension, or colour depth. Every garment is cut from custom-milled 265–280 GSM combed single-jersey cotton and breathable 175 GSM AeroMesh.
+              <p
+                className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl"
+                style={blockStyle(contentBlocks, 'about.hero_body')}
+              >
+                {blockBody(
+                  contentBlocks,
+                  'about.hero_body',
+                  'Heyraki was founded with a singular mission: to engineer heavyweight t-shirts that never lose their structure, collar tension, or colour depth. Every garment is cut from custom-milled 265–280 GSM combed single-jersey cotton and breathable 175 GSM AeroMesh.'
+                )}
               </p>
               <div className="pt-3 flex flex-wrap items-center gap-3">
                 <button
@@ -3410,38 +3759,81 @@ export default function HeyrakiEcommerceStore() {
           {/* 3 Core Engineering Pillars */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="p-6 sm:p-7 rounded-2xl bg-white border border-zinc-200/90 shadow-[0_8px_24px_rgba(15,15,20,0.04)] space-y-2.5">
-              <p className="text-xs font-mono text-[#E11D48] font-bold uppercase tracking-wider">
-                01. Heavyweight Fabric
+              <p
+                className="text-xs font-mono text-[#E11D48] font-bold uppercase tracking-wider"
+                style={blockStyle(contentBlocks, 'about.pillar1_eyebrow')}
+              >
+                {blockBody(contentBlocks, 'about.pillar1_eyebrow', '01. Heavyweight Fabric')}
               </p>
-              <h2 className="text-lg font-extrabold text-zinc-950">
-                280 GSM Combed Ring-Spun Cotton
+              <h2
+                className="text-lg font-extrabold text-zinc-950"
+                style={blockStyle(contentBlocks, 'about.pillar1_title')}
+              >
+                {blockBody(contentBlocks, 'about.pillar1_title', '280 GSM Combed Ring-Spun Cotton')}
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-                Pre-shrunk enzyme-washed single jersey engineered to hold a structured drop-shoulder box silhouette and thick 1.2-inch ribbed crew collar wash after wash.
+              <p
+                className="text-xs sm:text-sm text-zinc-600 leading-relaxed"
+                style={blockStyle(contentBlocks, 'about.pillar1_body')}
+              >
+                {blockBody(
+                  contentBlocks,
+                  'about.pillar1_body',
+                  'Pre-shrunk enzyme-washed single jersey engineered to hold a structured drop-shoulder box silhouette and thick 1.2-inch ribbed crew collar wash after wash.'
+                )}
               </p>
             </div>
 
             <div className="p-6 sm:p-7 rounded-2xl bg-white border border-zinc-200/90 shadow-[0_8px_24px_rgba(15,15,20,0.04)] space-y-2.5">
-              <p className="text-xs font-mono text-[#E11D48] font-bold uppercase tracking-wider">
-                02. Craft & Finishes
+              <p
+                className="text-xs font-mono text-[#E11D48] font-bold uppercase tracking-wider"
+                style={blockStyle(contentBlocks, 'about.pillar2_eyebrow')}
+              >
+                {blockBody(contentBlocks, 'about.pillar2_eyebrow', '02. Craft & Finishes')}
               </p>
-              <h2 className="text-lg font-extrabold text-zinc-950">
-                High-Density Puff-Ink & Acid Wash
+              <h2
+                className="text-lg font-extrabold text-zinc-950"
+                style={blockStyle(contentBlocks, 'about.pillar2_title')}
+              >
+                {blockBody(contentBlocks, 'about.pillar2_title', 'High-Density Puff-Ink & Acid Wash')}
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-                From raised 3D puff-ink typography and custom pigment mineral washes to laser-perforated AeroGrid active tees, every piece is finished in small-batch runs.
+              <p
+                className="text-xs sm:text-sm text-zinc-600 leading-relaxed"
+                style={blockStyle(contentBlocks, 'about.pillar2_body')}
+              >
+                {blockBody(
+                  contentBlocks,
+                  'about.pillar2_body',
+                  'From raised 3D puff-ink typography and custom pigment mineral washes to laser-perforated AeroGrid active tees, every piece is finished in small-batch runs.'
+                )}
               </p>
             </div>
 
             <div className="p-6 sm:p-7 rounded-2xl bg-white border border-zinc-200/90 shadow-[0_8px_24px_rgba(15,15,20,0.04)] space-y-2.5">
-              <p className="text-xs font-mono text-[#E11D48] font-bold uppercase tracking-wider">
-                03. Islandwide Service
+              <p
+                className="text-xs font-mono text-[#E11D48] font-bold uppercase tracking-wider"
+                style={blockStyle(contentBlocks, 'about.pillar3_eyebrow')}
+              >
+                {blockBody(contentBlocks, 'about.pillar3_eyebrow', '03. Islandwide Service')}
               </p>
-              <h2 className="text-lg font-extrabold text-zinc-950">
-                Free Express Courier & Easy Exchanges
+              <h2
+                className="text-lg font-extrabold text-zinc-950"
+                style={blockStyle(contentBlocks, 'about.pillar3_title')}
+              >
+                {blockBody(
+                  contentBlocks,
+                  'about.pillar3_title',
+                  'Free Express Courier & Easy Exchanges'
+                )}
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-                Every order includes complimentary islandwide express delivery across Sri Lanka along with a 14-day hassle-free size exchange guarantee.
+              <p
+                className="text-xs sm:text-sm text-zinc-600 leading-relaxed"
+                style={blockStyle(contentBlocks, 'about.pillar3_body')}
+              >
+                {blockBody(
+                  contentBlocks,
+                  'about.pillar3_body',
+                  'Every order includes complimentary islandwide express delivery across Sri Lanka along with a 14-day hassle-free size exchange guarantee.'
+                )}
               </p>
             </div>
           </div>
@@ -3454,14 +3846,27 @@ export default function HeyrakiEcommerceStore() {
       {activeView === 'contact' && (
         <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 sm:px-8 py-12 space-y-10">
           <div className="space-y-2">
-            <p className="text-xs font-mono uppercase tracking-[0.22em] text-zinc-500">
-              CUSTOMER CARE & CUSTOM ORDERS
+            <p
+              className="text-xs font-mono uppercase tracking-[0.22em] text-zinc-500"
+              style={blockStyle(contentBlocks, 'contact.eyebrow')}
+            >
+              {blockBody(contentBlocks, 'contact.eyebrow', 'CUSTOMER CARE & CUSTOM ORDERS')}
             </p>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-950">
-              Contact Us
+            <h1
+              className="text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-950"
+              style={blockStyle(contentBlocks, 'contact.title')}
+            >
+              {blockBody(contentBlocks, 'contact.title', 'Contact Us')}
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-600 max-w-xl">
-              Have a question about T-shirt sizing, order tracking, or custom bulk event T-shirt packs? Reach out to our team below.
+            <p
+              className="text-xs sm:text-sm text-zinc-600 max-w-xl"
+              style={blockStyle(contentBlocks, 'contact.body')}
+            >
+              {blockBody(
+                contentBlocks,
+                'contact.body',
+                'Have a question about T-shirt sizing, order tracking, or custom bulk event T-shirt packs? Reach out to our team below.'
+              )}
             </p>
           </div>
 
@@ -3473,12 +3878,27 @@ export default function HeyrakiEcommerceStore() {
                   <Mail className="w-4 h-4" />
                 </div>
                 <div className="space-y-1">
-                  <p className="text-xs font-mono uppercase tracking-wider text-zinc-500">
-                    Email Support
+                  <p
+                    className="text-xs font-mono uppercase tracking-wider text-zinc-500"
+                    style={blockStyle(contentBlocks, 'contact.email_label')}
+                  >
+                    {blockBody(contentBlocks, 'contact.email_label', 'Email Support')}
                   </p>
-                  <p className="text-sm font-extrabold text-zinc-950">support@heyraki.com</p>
-                  <p className="text-xs text-zinc-600">
-                    For order inquiries, size exchanges, and custom crew T-shirt quotes.
+                  <p
+                    className="text-sm font-extrabold text-zinc-950"
+                    style={blockStyle(contentBlocks, 'contact.email_value')}
+                  >
+                    {blockBody(contentBlocks, 'contact.email_value', 'support@heyraki.com')}
+                  </p>
+                  <p
+                    className="text-xs text-zinc-600"
+                    style={blockStyle(contentBlocks, 'contact.email_body')}
+                  >
+                    {blockBody(
+                      contentBlocks,
+                      'contact.email_body',
+                      'For order inquiries, size exchanges, and custom crew T-shirt quotes.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -3488,12 +3908,27 @@ export default function HeyrakiEcommerceStore() {
                   <Phone className="w-4 h-4" />
                 </div>
                 <div className="space-y-1">
-                  <p className="text-xs font-mono uppercase tracking-wider text-zinc-500">
-                    Hotline & WhatsApp
+                  <p
+                    className="text-xs font-mono uppercase tracking-wider text-zinc-500"
+                    style={blockStyle(contentBlocks, 'contact.phone_label')}
+                  >
+                    {blockBody(contentBlocks, 'contact.phone_label', 'Hotline & WhatsApp')}
                   </p>
-                  <p className="text-sm font-extrabold text-zinc-950">+94 77 123 4567</p>
-                  <p className="text-xs text-zinc-600">
-                    Instant assistance for sizing recommendations and delivery tracking.
+                  <p
+                    className="text-sm font-extrabold text-zinc-950"
+                    style={blockStyle(contentBlocks, 'contact.phone_value')}
+                  >
+                    {blockBody(contentBlocks, 'contact.phone_value', '+94 77 123 4567')}
+                  </p>
+                  <p
+                    className="text-xs text-zinc-600"
+                    style={blockStyle(contentBlocks, 'contact.phone_body')}
+                  >
+                    {blockBody(
+                      contentBlocks,
+                      'contact.phone_body',
+                      'Instant assistance for sizing recommendations and delivery tracking.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -3503,14 +3938,31 @@ export default function HeyrakiEcommerceStore() {
                   <Clock className="w-4 h-4" />
                 </div>
                 <div className="space-y-1">
-                  <p className="text-xs font-mono uppercase tracking-wider text-zinc-500">
-                    Support Hours
+                  <p
+                    className="text-xs font-mono uppercase tracking-wider text-zinc-500"
+                    style={blockStyle(contentBlocks, 'contact.hours_label')}
+                  >
+                    {blockBody(contentBlocks, 'contact.hours_label', 'Support Hours')}
                   </p>
-                  <p className="text-sm font-extrabold text-zinc-950">
-                    Monday – Saturday · 9:00 AM – 7:00 PM
+                  <p
+                    className="text-sm font-extrabold text-zinc-950"
+                    style={blockStyle(contentBlocks, 'contact.hours_value')}
+                  >
+                    {blockBody(
+                      contentBlocks,
+                      'contact.hours_value',
+                      'Monday – Saturday · 9:00 AM – 7:00 PM'
+                    )}
                   </p>
-                  <p className="text-xs text-zinc-600">
-                    Same-day dispatch on all orders placed before 3:00 PM.
+                  <p
+                    className="text-xs text-zinc-600"
+                    style={blockStyle(contentBlocks, 'contact.hours_body')}
+                  >
+                    {blockBody(
+                      contentBlocks,
+                      'contact.hours_body',
+                      'Same-day dispatch on all orders placed before 3:00 PM.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -3562,8 +4014,11 @@ export default function HeyrakiEcommerceStore() {
                 >
                   <div className="flex items-center gap-2 pb-3 border-b border-zinc-100">
                     <MessageSquare className="w-4 h-4 text-zinc-900" />
-                    <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
-                      Send Us a Message
+                    <h2
+                      className="text-sm font-extrabold uppercase tracking-wider text-zinc-950"
+                      style={blockStyle(contentBlocks, 'contact.form_title')}
+                    >
+                      {blockBody(contentBlocks, 'contact.form_title', 'Send Us a Message')}
                     </h2>
                   </div>
 
@@ -3897,15 +4352,6 @@ export default function HeyrakiEcommerceStore() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3.5">
-            <ShieldCheck className="w-8 h-8 stroke-[1.5] text-zinc-900 shrink-0" />
-            <div>
-              <p className="text-xs font-bold tracking-wider uppercase text-zinc-950">
-                SECURE PAYMENTS
-              </p>
-              <p className="text-xs text-zinc-600">100% Encrypted Checkout</p>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -3919,53 +4365,54 @@ export default function HeyrakiEcommerceStore() {
               <span className="font-['Barlow_Condensed'] italic font-extrabold text-3xl text-zinc-950 block">
                 heyraki
               </span>
-              <p className="text-zinc-600 leading-relaxed max-w-xs">
-                280 GSM Heavyweight Box-Fit T-Shirts, Acid-Wash Street Tees & Kinetic Activewear. Designed in Colombo, Sri Lanka.
+              <p
+                className="text-zinc-600 leading-relaxed max-w-xs"
+                style={blockStyle(contentBlocks, 'footer.blurb')}
+              >
+                {blockBody(
+                  contentBlocks,
+                  'footer.blurb',
+                  '280 GSM Heavyweight Box-Fit T-Shirts, Acid-Wash Street Tees & Kinetic Activewear. Designed in Colombo, Sri Lanka.'
+                )}
               </p>
             </div>
 
             <div className="space-y-2">
               <p className="font-bold text-zinc-950 uppercase tracking-wider">Shop Categories</p>
               <ul className="space-y-1.5">
-                <li>
-                  <button
-                    onClick={() =>
-                      openShopWithFilter({
-                        category: 'Tops',
-                        subcategory: 'T-Shirts',
-                      })
-                    }
-                    className="hover:underline cursor-pointer"
-                  >
-                    Tops · T-Shirts
-                  </button>
-                </li>
-                <li>
-                  <button
-                    onClick={() =>
-                      openShopWithFilter({
-                        category: 'Activewear',
-                        subcategory: 'Gym Tees',
-                      })
-                    }
-                    className="hover:underline cursor-pointer"
-                  >
-                    Activewear · Gym Tees
-                  </button>
-                </li>
+                {footerShopCategories.map((link) => (
+                  <li key={link.key}>
+                    <button
+                      onClick={() =>
+                        openShopWithFilter({
+                          category: link.category,
+                          subcategory: link.subcategory,
+                        })
+                      }
+                      className="hover:underline cursor-pointer"
+                    >
+                      {link.label}
+                    </button>
+                  </li>
+                ))}
               </ul>
             </div>
 
             <div className="space-y-2">
-              <p className="font-bold text-zinc-950 uppercase tracking-wider">T-Shirt Series</p>
+              <p className="font-bold text-zinc-950 uppercase tracking-wider">Shop Sub Categories</p>
               <ul className="space-y-1.5">
-                {TEE_FIT_SERIES.map((s) => (
-                  <li key={s.id}>
+                {footerSeriesLinks.map((link) => (
+                  <li key={link.key}>
                     <button
-                      onClick={() => openShopWithFilter({ seriesId: s.id })}
+                      onClick={() =>
+                        openShopWithFilter({
+                          category: link.category,
+                          subcategory: link.subcategory,
+                        })
+                      }
                       className="hover:underline cursor-pointer"
                     >
-                      {s.seriesName}
+                      {link.label}
                     </button>
                   </li>
                 ))}
@@ -4003,6 +4450,14 @@ export default function HeyrakiEcommerceStore() {
                 </li>
                 <li>
                   <button
+                    onClick={() => navigateTo('teamwearCatalog')}
+                    className="hover:underline cursor-pointer"
+                  >
+                    Teamwear Catalog
+                  </button>
+                </li>
+                <li>
+                  <button
                     onClick={() => navigateTo('wishlist')}
                     className="hover:underline cursor-pointer"
                   >
@@ -4015,52 +4470,67 @@ export default function HeyrakiEcommerceStore() {
 
           {/* Exact Social Handles Row at bottom of PDF Pages 1–5 */}
           <div className="pt-8 border-t border-zinc-300/80 flex flex-wrap items-center justify-center gap-8 sm:gap-14 text-xs font-bold text-zinc-900">
-            <a
-              href="#facebook"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('about');
-              }}
-              className="flex items-center gap-2 underline hover:text-blue-700"
-            >
-              <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center font-serif font-bold text-xs">
-                f
-              </span>
-              <span>heyraki@Facebook.com</span>
-            </a>
-
-            <a
-              href="#instagram"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('about');
-              }}
-              className="flex items-center gap-2 underline hover:text-pink-700"
-            >
-              <span className="w-5 h-5 rounded-md bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-700 text-white flex items-center justify-center font-mono font-bold text-[10px]">
-                IG
-              </span>
-              <span>heyraki@Instagram.com</span>
-            </a>
-
-            <a
-              href="#tiktok"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('about');
-              }}
-              className="flex items-center gap-2 underline hover:text-zinc-600"
-            >
-              <span className="w-5 h-5 rounded-full bg-zinc-950 text-white flex items-center justify-center font-mono font-bold text-[10px]">
-                TT
-              </span>
-              <span>heyraki@tiktok.com</span>
-            </a>
+            {([
+              {
+                key: 'footer.facebook',
+                fallback: 'heyraki@Facebook.com',
+                hover: 'hover:text-blue-700',
+                icon: (
+                  <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center font-serif font-bold text-xs">
+                    f
+                  </span>
+                ),
+              },
+              {
+                key: 'footer.instagram',
+                fallback: 'heyraki@Instagram.com',
+                hover: 'hover:text-pink-700',
+                icon: (
+                  <span className="w-5 h-5 rounded-md bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-700 text-white flex items-center justify-center font-mono font-bold text-[10px]">
+                    IG
+                  </span>
+                ),
+              },
+              {
+                key: 'footer.tiktok',
+                fallback: 'heyraki@tiktok.com',
+                hover: 'hover:text-zinc-600',
+                icon: (
+                  <span className="w-5 h-5 rounded-full bg-zinc-950 text-white flex items-center justify-center font-mono font-bold text-[10px]">
+                    TT
+                  </span>
+                ),
+              },
+            ] as const).map((social) => {
+              const href = blockUrl(contentBlocks, social.key);
+              return (
+                <a
+                  key={social.key}
+                  href={href || `#${social.key.split('.')[1]}`}
+                  {...(href
+                    ? { target: '_blank', rel: 'noopener noreferrer' }
+                    : {
+                        onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+                          e.preventDefault();
+                          navigateTo('about');
+                        },
+                      })}
+                  className={`flex items-center gap-2 underline ${social.hover}`}
+                >
+                  {social.icon}
+                  <span style={blockStyle(contentBlocks, social.key)}>
+                    {blockBody(contentBlocks, social.key, social.fallback)}
+                  </span>
+                </a>
+              );
+            })}
           </div>
         </div>
       </footer>
 
-      {teamwearPreorderOpen && selectedTeamwear && (
+      {teamwearPreorderOpen &&
+        selectedTeamwear &&
+        selectedTeamwear.show_preorder !== false && (
         <TeamwearPreorderModal
           item={selectedTeamwear}
           onClose={() => setTeamwearPreorderOpen(false)}
@@ -4218,6 +4688,55 @@ export default function HeyrakiEcommerceStore() {
                 }
                 objectFit="contain"
                 showSpecTag={false}
+              />
+            </div>
+          </button>
+        </div>
+      )}
+
+      {teamwearZoomIndex !== null && selectedTeamwear && teamwearGalleryUrls[teamwearZoomIndex] && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 p-4 sm:p-8"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Zoomed teamwear image"
+          onClick={() => {
+            setTeamwearZoomIndex(null);
+            setTeamwearZoomScaled(false);
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setTeamwearZoomIndex(null);
+              setTeamwearZoomScaled(false);
+            }}
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white text-zinc-950 inline-flex items-center justify-center hover:bg-zinc-100 cursor-pointer"
+            aria-label="Close zoom"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <p className="absolute top-5 left-4 sm:left-8 text-xs font-bold text-white/80">
+            Click image to {teamwearZoomScaled ? 'zoom out' : 'zoom in'}
+          </p>
+          <button
+            type="button"
+            className="max-w-[min(92vw,900px)] max-h-[85vh] w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#F3F0EA] cursor-zoom-in border border-white/20 shadow-2xl"
+            onClick={(e) => {
+              e.stopPropagation();
+              setTeamwearZoomScaled((z) => !z);
+            }}
+          >
+            <div
+              className={`w-full h-full transition-transform duration-300 origin-center ${
+                teamwearZoomScaled ? 'scale-150 cursor-zoom-out' : 'scale-100'
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={teamwearGalleryUrls[teamwearZoomIndex]}
+                alt={selectedTeamwear.name}
+                className="h-full w-full object-contain"
               />
             </div>
           </button>

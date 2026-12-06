@@ -21,7 +21,7 @@ class Product extends Model
         'fabric_details',
         'gsm',
         'fit',
-        'tag',
+        'tag_id',
         'color_name',
         'primary_color',
         'secondary_color',
@@ -67,6 +67,11 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    public function tag(): BelongsTo
+    {
+        return $this->belongsTo(Tag::class);
     }
 
     public function images(): HasMany

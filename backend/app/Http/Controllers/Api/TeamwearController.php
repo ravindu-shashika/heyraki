@@ -13,10 +13,17 @@ class TeamwearController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = TeamwearItem::query()
-            ->with(['school', 'images'])
+            ->with(['school', 'images', 'teamwearCategory.parent'])
             ->active()
             ->orderBy('sort_order')
             ->orderBy('name');
+
+        $placement = $request->string('placement')->toString();
+        if ($placement === 'catalog') {
+            $query->where('show_on_catalog', true);
+        } elseif ($placement === 'teamwear') {
+            $query->where('show_on_teamwear', true);
+        }
 
         if ($school = $request->string('school')->toString()) {
             $query->whereHas('school', function ($q) use ($school) {
@@ -34,7 +41,7 @@ class TeamwearController extends Controller
     public function show(string $slug): TeamwearItemResource
     {
         $item = TeamwearItem::query()
-            ->with(['school', 'images'])
+            ->with(['school', 'images', 'teamwearCategory.parent'])
             ->active()
             ->where('slug', $slug)
             ->firstOrFail();

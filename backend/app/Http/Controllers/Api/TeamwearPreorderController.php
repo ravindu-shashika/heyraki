@@ -40,6 +40,12 @@ class TeamwearPreorderController extends Controller
         }
         $item = $itemQuery->firstOrFail();
 
+        if (! $item->show_preorder) {
+            throw ValidationException::withMessages([
+                'slug' => 'Preorder is not available for this pack.',
+            ]);
+        }
+
         if ((int) $data['quantity'] < (int) $item->min_quantity) {
             throw ValidationException::withMessages([
                 'quantity' => 'Quantity must be at least '.$item->min_quantity.'.',
@@ -94,7 +100,7 @@ class TeamwearPreorderController extends Controller
             ->where('share_token', $token)
             ->firstOrFail();
 
-        $collectKeys = TeamwearPreorder::sanitizeCollectFields($preorder->collect_fields);
+        $collectKeys = $preorder->sanitizedCollectFieldKeys();
         $rules = [
             'name' => ['required', 'string', 'max:160'],
             'phone' => ['required', 'string', 'regex:/^\d{10}$/'],

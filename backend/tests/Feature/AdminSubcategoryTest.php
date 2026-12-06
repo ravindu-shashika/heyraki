@@ -52,6 +52,8 @@ class AdminSubcategoryTest extends TestCase
             'type' => 'subcategory',
             'sort_order' => 1,
             'is_active' => true,
+            'show_in_footer' => false,
+            'show_in_series' => false,
         ]);
 
         $this->actingAs($admin)
@@ -60,6 +62,8 @@ class AdminSubcategoryTest extends TestCase
                 'parent_id' => $category->id,
                 'sort_order' => 2,
                 'is_active' => '1',
+                'show_in_footer' => '1',
+                'show_in_series' => '1',
             ])
             ->assertRedirect(route('admin.subcategories.index'));
 
@@ -67,7 +71,17 @@ class AdminSubcategoryTest extends TestCase
             'id' => $sub->id,
             'name' => 'Oversized Tees',
             'type' => 'subcategory',
+            'show_in_footer' => 1,
+            'show_in_series' => 1,
         ]);
+
+        $this->getJson('/api/categories')
+            ->assertOk()
+            ->assertJsonFragment([
+                'name' => 'Oversized Tees',
+                'show_in_footer' => true,
+                'show_in_series' => true,
+            ]);
 
         $this->actingAs($admin)
             ->delete(route('admin.subcategories.destroy', $sub))

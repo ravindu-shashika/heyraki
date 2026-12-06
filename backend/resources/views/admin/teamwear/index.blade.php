@@ -1,67 +1,69 @@
 @extends('layouts.admin')
 @section('title', 'Teamwear')
 @section('content')
-<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
     <p class="text-sm text-zinc-500">Custom packs for WhatsApp preorders — not shop products.</p>
-    <a href="{{ route('admin.teamwear.create') }}" class="px-4 py-2 rounded-xl bg-zinc-950 text-white text-sm font-bold">Add teamwear</a>
+    <a href="{{ route('admin.teamwear.create') }}" class="admin-btn-primary">Add teamwear</a>
 </div>
 
-<div class="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
-    <table class="w-full text-sm">
-        <thead class="bg-zinc-50 text-left text-[11px] uppercase tracking-wider text-zinc-500">
-            <tr>
-                <th class="px-5 py-3 font-bold">Item</th>
-                <th class="px-5 py-3 font-bold">From price</th>
-                <th class="px-5 py-3 font-bold">Min qty</th>
-                <th class="px-5 py-3 font-bold">Status</th>
-                <th class="px-5 py-3 font-bold text-right">Actions</th>
-            </tr>
-        </thead>
-        <tbody class="divide-y divide-zinc-100">
-            @forelse ($items as $item)
+<div class="admin-card overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="admin-table">
+            <thead>
                 <tr>
-                    <td class="px-5 py-3">
-                        <div class="flex items-center gap-3">
-                            @if ($item->imageUrl())
-                                <img src="{{ $item->imageUrl() }}" alt="" class="w-12 h-14 object-cover rounded-lg bg-zinc-100">
-                            @else
-                                <div class="w-12 h-14 rounded-lg bg-zinc-100"></div>
-                            @endif
-                            <div>
-                                <p class="font-semibold text-zinc-950">{{ $item->name }}</p>
-                                <p class="text-xs text-zinc-500">{{ $item->summary }}</p>
+                    <th>Item</th>
+                    <th>From price</th>
+                    <th>Min qty</th>
+                    <th>Status</th>
+                    <th class="text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($items as $item)
+                    <tr>
+                        <td>
+                            <div class="flex items-center gap-3">
+                                @if ($item->imageUrl())
+                                    <img src="{{ $item->imageUrl() }}" alt="" class="w-12 h-14 object-cover rounded-lg bg-zinc-100">
+                                @else
+                                    <div class="w-12 h-14 rounded-lg bg-zinc-100"></div>
+                                @endif
+                                <div>
+                                    <p class="font-semibold text-zinc-950">{{ $item->name }}</p>
+                                    <p class="text-xs text-zinc-500">{{ $item->summary }}</p>
+                                </div>
                             </div>
-                        </div>
-                    </td>
-                    <td class="px-5 py-3 font-mono">{{ $item->formattedBasePrice() ?? '—' }}</td>
-                    <td class="px-5 py-3 tabular-nums">{{ $item->min_quantity }}</td>
-                    <td class="px-5 py-3">
-                        @if ($item->is_active)
-                            <span class="inline-flex px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 text-[11px] font-bold">Active</span>
-                        @else
-                            <span class="inline-flex px-2 py-0.5 rounded-lg bg-zinc-100 text-zinc-500 text-[11px] font-bold">Inactive</span>
-                        @endif
-                    </td>
-                    <td class="px-5 py-3">
-                        <div class="flex justify-end">
+                        </td>
+                        <td class="font-mono">{{ $item->formattedBasePrice() ?? '—' }}</td>
+                        <td class="tabular-nums">{{ $item->min_quantity }}</td>
+                        <td>
+                            @if ($item->is_active)
+                                <span class="admin-status-pill bg-emerald-50 text-emerald-700">Active</span>
+                            @else
+                                <span class="admin-status-pill bg-zinc-100 text-zinc-600">Inactive</span>
+                            @endif
+                        </td>
+                        <td class="text-right">
                             @include('admin.partials.action-buttons', [
                                 'editUrl' => route('admin.teamwear.edit', $item),
                                 'deleteUrl' => route('admin.teamwear.destroy', $item),
                                 'deleteConfirm' => 'Delete this teamwear item?',
                             ])
-                        </div>
-                    </td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="5" class="px-5 py-10 text-center text-zinc-500">No teamwear items yet.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
+                        </td>
+                    </tr>
+                @empty
+                    @include('admin.partials.empty-state', [
+                        'colspan' => 5,
+                        'title' => 'No teamwear items yet',
+                        'description' => 'Create a pack to start taking preorders.',
+                        'actionUrl' => route('admin.teamwear.create'),
+                        'actionLabel' => 'Add teamwear',
+                    ])
+                @endforelse
+            </tbody>
+        </table>
+    </div>
 </div>
 
-@if ($items->hasPages())
-    <div class="mt-4">{{ $items->links() }}</div>
-@endif
+@include('admin.partials.pagination', ['paginator' => $items])
 @endsection

@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\Store;
+use App\Models\Tag;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ class ProductController extends Controller
         $perPage = in_array($perPage, [10, 20, 50], true) ? $perPage : 10;
 
         $products = Product::query()
-            ->with(['brand', 'category', 'primaryImage'])
+            ->with(['brand', 'category', 'tag', 'primaryImage'])
             ->latest()
             ->paginate($perPage)
             ->withQueryString();
@@ -38,15 +39,18 @@ class ProductController extends Controller
         $stores = $this->activeStores();
         $online = $stores->firstWhere('is_online', true);
         $defaultStoreIds = $online ? [$online->id] : $stores->pluck('id')->take(1)->all();
+        $tags = Tag::query()->active()->ordered()->get();
+        $defaultTagId = $tags->firstWhere('name', 'STREET')?->id ?? $tags->first()?->id;
 
         return view('admin.products.form', [
             'product' => new Product([
                 'is_active' => true,
-                'tag' => 'STREET',
+                'tag_id' => $defaultTagId,
                 'sizes' => ['S', 'M', 'L', 'XL'],
                 'size_stocks' => ['S' => 0, 'M' => 0, 'L' => 0, 'XL' => 0],
             ]),
             'brands' => Brand::query()->where('is_active', true)->orderBy('name')->get(),
+            'tags' => $tags,
             'categoryTree' => $this->categoryTree(),
             'selectedCategoryPath' => $this->categoryPath(old('category_id')),
             'allSizes' => ['XS', 'S', 'M', 'L', 'XL', '2XL'],
@@ -85,6 +89,7 @@ class ProductController extends Controller
         return view('admin.products.form', [
             'product' => $product,
             'brands' => Brand::query()->orderBy('name')->get(),
+            'tags' => Tag::query()->ordered()->get(),
             'categoryTree' => $this->categoryTree(),
             'selectedCategoryPath' => $this->categoryPath(old('category_id', $product->category_id)),
             'allSizes' => ['XS', 'S', 'M', 'L', 'XL', '2XL'],
@@ -141,6 +146,42 @@ class ProductController extends Controller
         return back()->with('success', 'Image removed.');
     }
 
+    public function destroyImages(Request $request, Product $product): RedirectResponse
+    {
+        $data = $request->validate([
+            'image_ids' => ['required', 'array', 'min:1'],
+            'image_ids.*' => ['integer'],
+        ]);
+
+        $images = $product->images()
+            ->whereIn('id', $data['image_ids'])
+            ->get();
+
+        if ($images->isEmpty()) {
+            return back()->with('error', 'No matching images selected.');
+        }
+
+        $removedPrimary = false;
+        foreach ($images as $image) {
+            Storage::disk('public')->delete($image->path);
+            if ($image->is_primary) {
+                $removedPrimary = true;
+            }
+            $image->delete();
+        }
+
+        if ($removedPrimary) {
+            $next = $product->images()->orderBy('sort_order')->first();
+            if ($next) {
+                $next->update(['is_primary' => true]);
+            }
+        }
+
+        $count = $images->count();
+
+        return back()->with('success', $count === 1 ? 'Image removed.' : $count.' images removed.');
+    }
+
     /**
      * @return array{0: array, 1: list<string>, 2: array<int, array<string, int>>}
      */
@@ -155,7 +196,7 @@ class ProductController extends Controller
             'fabric_details' => ['nullable', 'string'],
             'gsm' => ['nullable', 'string', 'max:50'],
             'fit' => ['nullable', 'string', 'max:100'],
-            'tag' => ['required', Rule::in(['STREET', 'ACTIVE', 'LIMITED'])],
+            'tag_id' => ['required', 'exists:tags,id'],
             'color_name' => ['nullable', 'string', 'max:100'],
             'primary_color' => ['nullable', 'string', 'max:20'],
             'secondary_color' => ['nullable', 'string', 'max:20'],

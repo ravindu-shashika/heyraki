@@ -18,6 +18,8 @@ class CategoryResource extends JsonResource
             'type' => $this->type,
             'parent_id' => $this->parent_id,
             'sort_order' => $this->sort_order,
+            'show_in_footer' => (bool) $this->show_in_footer,
+            'show_in_series' => (bool) $this->show_in_series,
             'children' => CategoryResource::collection($this->whenLoaded('children')),
         ];
     }

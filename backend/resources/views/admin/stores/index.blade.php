@@ -60,9 +60,5 @@
     </table>
 </div>
 
-@if ($stores->hasPages())
-    <div class="mt-4">
-        {{ $stores->links() }}
-    </div>
-@endif
+@include('admin.partials.pagination', ['paginator' => $stores])
 @endsection

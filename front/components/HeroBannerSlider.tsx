@@ -9,14 +9,37 @@ type HeroBannerSliderProps = {
   banners: ApiBanner[];
   onShopFallback: () => void;
   loading?: boolean;
+  /** `hero` = full-viewport home/teamwear; `section` = shorter mid-page carousel */
+  variant?: 'hero' | 'section';
 };
 
 const AUTOPLAY_MS = 5000;
 
-function HeroLoadingSkeleton() {
+const HEIGHT = {
+  hero: 'min-h-[52vh] sm:min-h-[62vh] lg:min-h-[70vh]',
+  section: 'min-h-[36vh] sm:min-h-[40vh] lg:min-h-[44vh]',
+} as const;
+
+const TITLE = {
+  hero: 'text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.05] text-white',
+  section: 'text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-[1.08] text-white',
+} as const;
+
+const CONTENT_PAD = {
+  hero: 'pb-14 sm:pb-16 lg:pb-20',
+  section: 'pb-12 sm:pb-14',
+} as const;
+
+function HeroLoadingSkeleton({ variant }: { variant: 'hero' | 'section' }) {
+  const height = HEIGHT[variant];
+  const shell =
+    variant === 'section'
+      ? 'relative w-full bg-zinc-950 text-white overflow-hidden rounded-2xl'
+      : 'relative w-full bg-zinc-950 text-white overflow-hidden';
+
   return (
-    <section className="relative w-full bg-zinc-950 text-white overflow-hidden" aria-busy="true" aria-label="Loading banners">
-      <div className="relative min-h-[52vh] sm:min-h-[62vh] lg:min-h-[70vh] flex items-end pb-14 sm:pb-16 lg:pb-20">
+    <section className={shell} aria-busy="true" aria-label="Loading banners">
+      <div className={`relative ${height} flex items-end ${CONTENT_PAD[variant]}`}>
         <div className="absolute inset-0 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black" />
         <div className="absolute inset-0 overflow-hidden">
           <motion.div
@@ -27,7 +50,11 @@ function HeroLoadingSkeleton() {
           />
         </div>
 
-        <div className="relative z-10 max-w-[1380px] mx-auto w-full px-4 sm:px-8 space-y-4 sm:space-y-5">
+        <div
+          className={`relative z-10 w-full space-y-4 sm:space-y-5 ${
+            variant === 'section' ? 'px-5 sm:px-8' : 'max-w-[1380px] mx-auto px-4 sm:px-8'
+          }`}
+        >
           <div className="h-3 w-36 rounded-full bg-white/15" />
           <div className="space-y-3">
             <div className="h-10 sm:h-14 w-[min(100%,28rem)] rounded-xl bg-white/15" />
@@ -52,11 +79,14 @@ export default function HeroBannerSlider({
   banners,
   onShopFallback,
   loading = false,
+  variant = 'hero',
 }: HeroBannerSliderProps) {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [autoplayToken, setAutoplayToken] = useState(0);
   const count = banners.length;
+  const height = HEIGHT[variant];
+  const isSection = variant === 'section';
 
   const goTo = useCallback(
     (next: number, dir?: number) => {
@@ -109,13 +139,14 @@ export default function HeroBannerSlider({
   }, [banners, count, index]);
 
   if (loading && count === 0) {
-    return <HeroLoadingSkeleton />;
+    return <HeroLoadingSkeleton variant={variant} />;
   }
 
   if (count === 0) {
+    if (isSection) return null;
     return (
       <section className="relative w-full bg-zinc-950 overflow-hidden">
-        <div className="min-h-[52vh] sm:min-h-[62vh] lg:min-h-[70vh] bg-gradient-to-br from-zinc-900 via-zinc-950 to-black" />
+        <div className={`${height} bg-gradient-to-br from-zinc-900 via-zinc-950 to-black`} />
       </section>
     );
   }
@@ -137,9 +168,17 @@ export default function HeroBannerSlider({
     onShopFallback();
   };
 
+  const shell = isSection
+    ? 'relative w-full bg-zinc-950 text-white overflow-hidden rounded-2xl'
+    : 'relative w-full bg-zinc-950 text-white overflow-hidden';
+
+  const contentWrap = isSection
+    ? `relative z-10 w-full px-5 sm:px-8 ${height} flex items-end ${CONTENT_PAD[variant]}`
+    : `relative z-10 max-w-[1380px] mx-auto px-4 sm:px-8 ${height} flex items-end ${CONTENT_PAD[variant]}`;
+
   return (
-    <section className="relative w-full bg-zinc-950 text-white overflow-hidden" aria-roledescription="carousel">
-      <div className="relative min-h-[52vh] sm:min-h-[62vh] lg:min-h-[70vh]">
+    <section className={shell} aria-roledescription="carousel">
+      <div className={`relative ${height}`}>
         <AnimatePresence mode="wait" initial={false} custom={direction}>
           <motion.div
             key={active.id}
@@ -164,19 +203,22 @@ export default function HeroBannerSlider({
           </motion.div>
         </AnimatePresence>
 
-        <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-8 min-h-[52vh] sm:min-h-[62vh] lg:min-h-[70vh] flex items-end pb-14 sm:pb-16 lg:pb-20">
-          <div className="max-w-2xl space-y-4 sm:space-y-5">
+        <div className={contentWrap}>
+          <div className="max-w-2xl space-y-3 sm:space-y-4">
             {active.subtitle && (
               <p className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.22em] text-amber-300">
                 {active.subtitle}
               </p>
             )}
-            <h1
-              className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.05] text-white"
-              style={{ textWrap: 'balance' }}
-            >
-              {active.title}
-            </h1>
+            {isSection ? (
+              <h2 className={TITLE.section} style={{ textWrap: 'balance' }}>
+                {active.title}
+              </h2>
+            ) : (
+              <h1 className={TITLE.hero} style={{ textWrap: 'balance' }}>
+                {active.title}
+              </h1>
+            )}
             {active.body && (
               <p className="text-sm sm:text-base text-zinc-200/90 max-w-xl leading-relaxed">
                 {active.body}

@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductStoreStock;
 use App\Models\Store;
+use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -41,7 +42,7 @@ class AdminStoreStockTest extends TestCase
     {
         $this->withoutVite();
         $admin = User::factory()->create();
-        [$brand, $sub, $online, $physical] = $this->seedCatalogBase();
+        [$brand, $sub, $online, $physical, $tag] = $this->seedCatalogBase();
 
         $this->actingAs($admin)
             ->post(route('admin.products.store'), [
@@ -49,7 +50,7 @@ class AdminStoreStockTest extends TestCase
                 'brand_id' => $brand->id,
                 'category_id' => $sub->id,
                 'price' => 4000,
-                'tag' => 'STREET',
+                'tag_id' => $tag->id,
                 'sizes' => ['M', 'L'],
                 'store_ids' => [$online->id, $physical->id],
                 'store_stocks' => [
@@ -83,7 +84,7 @@ class AdminStoreStockTest extends TestCase
     public function test_order_decrements_online_store_only(): void
     {
         $this->withoutVite();
-        [$brand, $sub, $online, $physical] = $this->seedCatalogBase();
+        [$brand, $sub, $online, $physical, $tag] = $this->seedCatalogBase();
 
         $product = Product::query()->create([
             'brand_id' => $brand->id,
@@ -91,7 +92,7 @@ class AdminStoreStockTest extends TestCase
             'name' => 'Order Tee',
             'slug' => 'order-tee',
             'price' => 3000,
-            'tag' => 'STREET',
+            'tag_id' => $tag->id,
             'size_stocks' => ['M' => 6],
             'is_active' => true,
         ]);
@@ -130,7 +131,7 @@ class AdminStoreStockTest extends TestCase
     public function test_order_rejects_online_oversell(): void
     {
         $this->withoutVite();
-        [$brand, $sub, $online, $physical] = $this->seedCatalogBase();
+        [$brand, $sub, $online, $physical, $tag] = $this->seedCatalogBase();
 
         $product = Product::query()->create([
             'brand_id' => $brand->id,
@@ -138,7 +139,7 @@ class AdminStoreStockTest extends TestCase
             'name' => 'Low Stock Tee',
             'slug' => 'low-stock-tee',
             'price' => 3000,
-            'tag' => 'STREET',
+            'tag_id' => $tag->id,
             'size_stocks' => ['M' => 5],
             'is_active' => true,
         ]);
@@ -167,7 +168,7 @@ class AdminStoreStockTest extends TestCase
     }
 
     /**
-     * @return array{0: Brand, 1: Category, 2: Store, 3: Store}
+     * @return array{0: Brand, 1: Category, 2: Store, 3: Store, 4: Tag}
      */
     private function seedCatalogBase(): array
     {
@@ -194,6 +195,8 @@ class AdminStoreStockTest extends TestCase
             'is_active' => true,
         ]);
 
+        $tag = Tag::query()->where('name', 'STREET')->firstOrFail();
+
         $online = Store::query()->online()->firstOrFail();
         $physical = Store::query()->create([
             'name' => 'Colombo Flagship',
@@ -205,6 +208,6 @@ class AdminStoreStockTest extends TestCase
             'sort_order' => 1,
         ]);
 
-        return [$brand, $sub, $online, $physical];
+        return [$brand, $sub, $online, $physical, $tag];
     }
 }

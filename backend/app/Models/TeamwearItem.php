@@ -12,6 +12,7 @@ class TeamwearItem extends Model
 {
     protected $fillable = [
         'school_id',
+        'teamwear_category_id',
         'name',
         'slug',
         'summary',
@@ -28,6 +29,10 @@ class TeamwearItem extends Model
         'lead_time_days',
         'sort_order',
         'is_active',
+        'show_on_catalog',
+        'show_on_teamwear',
+        'show_price',
+        'show_preorder',
     ];
 
     protected function casts(): array
@@ -41,6 +46,10 @@ class TeamwearItem extends Model
             'lead_time_days' => 'integer',
             'sort_order' => 'integer',
             'is_active' => 'boolean',
+            'show_on_catalog' => 'boolean',
+            'show_on_teamwear' => 'boolean',
+            'show_price' => 'boolean',
+            'show_preorder' => 'boolean',
         ];
     }
 
@@ -52,6 +61,11 @@ class TeamwearItem extends Model
     public function school(): BelongsTo
     {
         return $this->belongsTo(School::class);
+    }
+
+    public function teamwearCategory(): BelongsTo
+    {
+        return $this->belongsTo(TeamwearCategory::class, 'teamwear_category_id');
     }
 
     public function preorders(): HasMany

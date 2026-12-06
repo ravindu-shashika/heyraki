@@ -72,7 +72,7 @@ export default function TeamwearPreorderModal({ item, onClose }: TeamwearPreorde
       const message = [
         'Heyraki Teamwear Preorder',
         `Item: ${item.name}`,
-        item.school?.name ? `School: ${item.school.name}` : null,
+        item.school?.name ? `Team: ${item.school.name}` : null,
         color ? `Color: ${color}` : null,
         `Quantity (member slots): ${qty}`,
         eventName ? `Event / crew: ${eventName}` : null,

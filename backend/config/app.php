@@ -59,11 +59,27 @@ return [
     | Storefront (Next.js) URL
     |--------------------------------------------------------------------------
     |
-    | Used to build absolute teamwear member-join links in admin.
+    | Used to build absolute teamwear member-join links in admin and to redirect
+    | /teamwear/join hits on Laravel to the storefront.
+    |
+    | Prefer FRONTEND_URL. If unset and APP_URL ends with /api (cPanel folder
+    | deploy), the site root is used — e.g. https://example.com/api → https://example.com
     |
     */
 
-    'frontend_url' => env('FRONTEND_URL', env('APP_URL', 'http://localhost')),
+    'frontend_url' => (static function () {
+        $explicit = env('FRONTEND_URL');
+        if (is_string($explicit) && trim($explicit) !== '') {
+            return rtrim(trim($explicit), '/');
+        }
+
+        $app = rtrim((string) env('APP_URL', 'http://localhost'), '/');
+        if (str_ends_with($app, '/api')) {
+            return substr($app, 0, -strlen('/api'));
+        }
+
+        return $app;
+    })(),
 
     /*
     |--------------------------------------------------------------------------

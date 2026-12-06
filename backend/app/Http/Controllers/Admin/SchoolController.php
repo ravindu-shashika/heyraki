@@ -37,7 +37,7 @@ class SchoolController extends Controller
 
         School::query()->create($data);
 
-        return redirect()->route('admin.schools.index')->with('success', 'School created.');
+        return redirect()->route('admin.schools.index')->with('success', 'Team created.');
     }
 
     public function edit(School $school): View
@@ -62,13 +62,13 @@ class SchoolController extends Controller
 
         $school->update($data);
 
-        return redirect()->route('admin.schools.index')->with('success', 'School updated.');
+        return redirect()->route('admin.schools.index')->with('success', 'Team updated.');
     }
 
     public function destroy(School $school): RedirectResponse
     {
         if ($school->teamwearItems()->exists()) {
-            return back()->with('error', 'Cannot delete a school that has teamwear items. Reassign or delete them first.');
+            return back()->with('error', 'Cannot delete a team that has teamwear items. Reassign or delete them first.');
         }
 
         if ($school->logo_path) {
@@ -77,7 +77,7 @@ class SchoolController extends Controller
 
         $school->delete();
 
-        return redirect()->route('admin.schools.index')->with('success', 'School deleted.');
+        return redirect()->route('admin.schools.index')->with('success', 'Team deleted.');
     }
 
     private function validated(Request $request): array

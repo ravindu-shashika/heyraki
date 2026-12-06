@@ -3,10 +3,13 @@
 use App\Http\Controllers\Api\BannerController;
 use App\Http\Controllers\Api\BrandController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\ContentBlockController;
 use App\Http\Controllers\Api\MemberAuthController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\SchoolController;
+use App\Http\Controllers\Api\TagController;
+use App\Http\Controllers\Api\TeamwearCategoryController;
 use App\Http\Controllers\Api\TeamwearController;
 use App\Http\Controllers\Api\TeamwearPreorderController;
 use App\Http\Middleware\AuthenticateMember;
@@ -18,8 +21,11 @@ Route::get('/banners', [BannerController::class, 'index']);
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/brands', [BrandController::class, 'index']);
 Route::get('/schools', [SchoolController::class, 'index']);
+Route::get('/tags', [TagController::class, 'index']);
+Route::get('/content-blocks', [ContentBlockController::class, 'index']);
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{slug}', [ProductController::class, 'show']);
+Route::get('/teamwear-categories', [TeamwearCategoryController::class, 'index']);
 Route::get('/teamwear', [TeamwearController::class, 'index']);
 Route::get('/teamwear/{slug}', [TeamwearController::class, 'show']);
 

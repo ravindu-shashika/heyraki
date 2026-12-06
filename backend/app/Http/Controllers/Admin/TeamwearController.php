@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\School;
+use App\Models\TeamwearCategory;
 use App\Models\TeamwearItem;
 use App\Models\TeamwearItemImage;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,10 @@ class TeamwearController extends Controller
         return view('admin.teamwear.form', [
             'item' => new TeamwearItem([
                 'is_active' => true,
+                'show_on_catalog' => false,
+                'show_on_teamwear' => true,
+                'show_price' => true,
+                'show_preorder' => true,
                 'min_quantity' => 10,
                 'available_sizes' => ['S', 'M', 'L', 'XL'],
                 'color_options' => [],
@@ -38,6 +43,8 @@ class TeamwearController extends Controller
             ]),
             'allSizes' => ['XS', 'S', 'M', 'L', 'XL', '2XL'],
             'schools' => School::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'categoryTree' => $this->categoryTree(),
+            'selectedCategoryPath' => $this->categoryPath(old('teamwear_category_id')),
         ]);
     }
 
@@ -60,6 +67,8 @@ class TeamwearController extends Controller
             'item' => $teamwear,
             'allSizes' => ['XS', 'S', 'M', 'L', 'XL', '2XL'],
             'schools' => School::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'categoryTree' => $this->categoryTree(),
+            'selectedCategoryPath' => $this->categoryPath(old('teamwear_category_id', $teamwear->teamwear_category_id)),
         ]);
     }
 
@@ -116,6 +125,7 @@ class TeamwearController extends Controller
     {
         $data = $request->validate([
             'school_id' => ['nullable', 'exists:schools,id'],
+            'teamwear_category_id' => ['required', 'exists:teamwear_categories,id'],
             'name' => ['required', 'string', 'max:200'],
             'summary' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
@@ -131,12 +141,27 @@ class TeamwearController extends Controller
             'lead_time_days' => ['nullable', 'integer', 'min:0'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
+            'show_on_catalog' => ['nullable', 'boolean'],
+            'show_on_teamwear' => ['nullable', 'boolean'],
+            'show_price' => ['nullable', 'boolean'],
+            'show_preorder' => ['nullable', 'boolean'],
             'images' => ['nullable', 'array'],
             'images.*' => ['image', 'max:4096'],
             'primary_image_id' => ['nullable', 'integer'],
         ]);
 
+        $sub = TeamwearCategory::query()->find($data['teamwear_category_id']);
+        if ($sub?->type !== 'subcategory') {
+            throw ValidationException::withMessages([
+                'teamwear_category_id' => 'Select a teamwear subcategory.',
+            ]);
+        }
+
         $data['is_active'] = $request->boolean('is_active');
+        $data['show_on_catalog'] = $request->boolean('show_on_catalog');
+        $data['show_on_teamwear'] = $request->boolean('show_on_teamwear');
+        $data['show_price'] = $request->boolean('show_price');
+        $data['show_preorder'] = $request->boolean('show_preorder');
         $data['min_quantity'] = $data['min_quantity'] ?? 10;
         $data['sort_order'] = $data['sort_order'] ?? 0;
         $data['school_id'] = $data['school_id'] ?? null;
@@ -249,6 +274,62 @@ class TeamwearController extends Controller
             'measures' => $measures,
             'rows' => $rows,
         ];
+    }
+
+    /**
+     * @return list<array{id:int,name:string,subcategories:list<array{id:int,name:string}>}>
+     */
+    private function categoryTree(): array
+    {
+        return TeamwearCategory::query()
+            ->with([
+                'children' => fn ($q) => $q->where('type', 'subcategory')
+                    ->where('is_active', true)
+                    ->orderBy('sort_order'),
+            ])
+            ->where('type', 'category')
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn (TeamwearCategory $category) => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'subcategories' => $category->children->map(fn (TeamwearCategory $sub) => [
+                    'id' => $sub->id,
+                    'name' => $sub->name,
+                ])->values()->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array{category_id:?int,subcategory_id:?int}
+     */
+    private function categoryPath(mixed $subcategoryId): array
+    {
+        $path = [
+            'category_id' => null,
+            'subcategory_id' => null,
+        ];
+
+        if (! $subcategoryId) {
+            return $path;
+        }
+
+        $sub = TeamwearCategory::query()
+            ->with('parent')
+            ->where('type', 'subcategory')
+            ->find($subcategoryId);
+
+        if (! $sub) {
+            return $path;
+        }
+
+        $path['subcategory_id'] = $sub->id;
+        $path['category_id'] = $sub->parent?->id;
+
+        return $path;
     }
 
     private function uniqueSlug(string $name, ?int $ignoreId = null): string

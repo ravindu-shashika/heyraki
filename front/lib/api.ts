@@ -8,7 +8,26 @@ export type ApiBanner = {
   cta_label: string | null;
   cta_url: string | null;
   image_url: string | null;
-  placement: 'announcement' | 'hero' | 'home_secondary' | 'teamwear' | string;
+  placement: 'announcement' | 'hero' | 'home_secondary' | 'home_featured' | 'teamwear' | string;
+  sort_order: number;
+};
+
+export type ApiContentBlockStyles = {
+  fontSize?: string;
+  color?: string;
+  backgroundColor?: string;
+  fontWeight?: string;
+  letterSpacing?: string;
+};
+
+export type ApiContentBlock = {
+  id: number;
+  key: string;
+  label: string;
+  group: string;
+  body: string | null;
+  url: string | null;
+  styles: ApiContentBlockStyles;
   sort_order: number;
 };
 
@@ -20,11 +39,28 @@ export type ApiSchool = {
   sort_order: number;
 };
 
+export type ApiTag = {
+  id: number;
+  name: string;
+  slug: string;
+  sort_order: number;
+};
+
 export type ApiTeamwearImage = {
   id: number;
   url: string;
   is_primary: boolean;
   sort_order: number;
+};
+
+export type ApiTeamwearCategory = {
+  id: number;
+  name: string;
+  slug: string;
+  type: 'category' | 'subcategory' | string;
+  parent_id: number | null;
+  sort_order: number;
+  children?: ApiTeamwearCategory[];
 };
 
 export type ApiTeamwearItem = {
@@ -50,6 +86,19 @@ export type ApiTeamwearItem = {
   } | null;
   lead_time_days: number | null;
   sort_order: number;
+  show_on_catalog?: boolean;
+  show_on_teamwear?: boolean;
+  show_price?: boolean;
+  show_preorder?: boolean;
+  teamwear_category_id?: number | null;
+  parent_category?: string | null;
+  subcategory?: string | null;
+  category?: {
+    id: number;
+    name: string;
+    slug: string;
+    parent?: { id: number; name: string; slug: string } | null;
+  } | null;
   school_id?: number | null;
   school?: ApiSchool | null;
 };
@@ -114,6 +163,8 @@ export type ApiCategory = {
   type: 'category' | 'subcategory' | string;
   parent_id: number | null;
   sort_order: number;
+  show_in_footer?: boolean;
+  show_in_series?: boolean;
   children?: ApiCategory[];
 };
 
@@ -350,14 +401,40 @@ export async function fetchBanners(placement?: string) {
   return unwrapList(json);
 }
 
+export async function fetchContentBlocks() {
+  const json = await apiFetch<ApiContentBlock[] | { data: ApiContentBlock[] }>('/content-blocks');
+  return unwrapList(json);
+}
+
 export async function fetchSchools() {
   const json = await apiFetch<ApiSchool[] | { data: ApiSchool[] }>('/schools');
   return unwrapList(json);
 }
 
-export async function fetchTeamwear(school?: string) {
-  const suffix = school ? `?school=${encodeURIComponent(school)}` : '';
-  const json = await apiFetch<ApiTeamwearItem[] | { data: ApiTeamwearItem[] }>(`/teamwear${suffix}`);
+export async function fetchTags() {
+  const json = await apiFetch<ApiTag[] | { data: ApiTag[] }>('/tags');
+  return unwrapList(json);
+}
+
+export async function fetchTeamwearCategories() {
+  const json = await apiFetch<ApiTeamwearCategory[] | { data: ApiTeamwearCategory[] }>(
+    '/teamwear-categories'
+  );
+  return unwrapList(json);
+}
+
+export async function fetchTeamwear(
+  schoolOrOpts?: string | { school?: string; placement?: 'catalog' | 'teamwear' }
+) {
+  const opts =
+    typeof schoolOrOpts === 'string' ? { school: schoolOrOpts } : schoolOrOpts || {};
+  const params = new URLSearchParams();
+  if (opts.school) params.set('school', opts.school);
+  if (opts.placement) params.set('placement', opts.placement);
+  const q = params.toString();
+  const json = await apiFetch<ApiTeamwearItem[] | { data: ApiTeamwearItem[] }>(
+    `/teamwear${q ? `?${q}` : ''}`
+  );
   return unwrapList(json);
 }
 

@@ -27,7 +27,7 @@ class ProductResource extends JsonResource
             'fabric_details' => $this->fabric_details,
             'gsm' => $this->gsm,
             'fit' => $this->fit,
-            'tag' => $this->tag,
+            'tag' => $this->tag?->name,
             'color_name' => $this->color_name,
             'primary_color' => $this->primary_color,
             'secondary_color' => $this->secondary_color,

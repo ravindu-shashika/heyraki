@@ -13,6 +13,8 @@
                 <th class="px-5 py-3 font-bold">Subcategory</th>
                 <th class="px-5 py-3 font-bold">Category</th>
                 <th class="px-5 py-3 font-bold">Status</th>
+                <th class="px-5 py-3 font-bold">Shop Cats</th>
+                <th class="px-5 py-3 font-bold">Sub Cats</th>
                 <th class="px-5 py-3 font-bold text-right">Actions</th>
             </tr>
         </thead>
@@ -29,6 +31,20 @@
                         @endif
                     </td>
                     <td class="px-5 py-3">
+                        @if ($sub->show_in_footer)
+                            <span class="inline-flex px-2 py-0.5 rounded-lg bg-sky-50 text-sky-800 text-[11px] font-bold">Footer</span>
+                        @else
+                            <span class="text-zinc-400 text-[11px]">—</span>
+                        @endif
+                    </td>
+                    <td class="px-5 py-3">
+                        @if ($sub->show_in_series)
+                            <span class="inline-flex px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-bold">Sub Cats</span>
+                        @else
+                            <span class="text-zinc-400 text-[11px]">—</span>
+                        @endif
+                    </td>
+                    <td class="px-5 py-3">
                         <div class="flex justify-end">
                             @include('admin.partials.action-buttons', [
                                 'editUrl' => route('admin.subcategories.edit', $sub),
@@ -40,16 +56,12 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="4" class="px-5 py-10 text-center text-zinc-500">No subcategories yet.</td>
+                    <td colspan="6" class="px-5 py-10 text-center text-zinc-500">No subcategories yet.</td>
                 </tr>
             @endforelse
         </tbody>
     </table>
 </div>
 
-@if ($subcategories->hasPages())
-    <div class="mt-4">
-        {{ $subcategories->links() }}
-    </div>
-@endif
+@include('admin.partials.pagination', ['paginator' => $subcategories])
 @endsection

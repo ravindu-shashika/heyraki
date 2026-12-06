@@ -45,9 +45,5 @@
     </table>
 </div>
 
-@if ($categories->hasPages())
-    <div class="mt-4">
-        {{ $categories->links() }}
-    </div>
-@endif
+@include('admin.partials.pagination', ['paginator' => $categories])
 @endsection

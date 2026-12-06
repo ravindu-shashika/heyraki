@@ -40,11 +40,17 @@
         </div>
         <div>
             <label class="text-xs font-bold">Tag</label>
-            <select name="tag" class="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm">
-                @foreach (['STREET', 'ACTIVE', 'LIMITED'] as $tag)
-                    <option value="{{ $tag }}" @selected(old('tag', $product->tag) === $tag)>{{ $tag }}</option>
+            <select name="tag_id" class="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm" required>
+                <option value="">Select tag</option>
+                @foreach ($tags as $tag)
+                    <option value="{{ $tag->id }}" @selected((string) old('tag_id', $product->tag_id) === (string) $tag->id)>
+                        {{ $tag->name }}{{ $tag->is_active ? '' : ' (hidden)' }}
+                    </option>
                 @endforeach
             </select>
+            @error('tag_id')
+                <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+            @enderror
         </div>
         <div>
             <label class="text-xs font-bold">GSM</label>
@@ -191,10 +197,38 @@
 
     @if ($product->exists && $product->images->count())
         <div>
-            <p class="text-xs font-bold mb-2">Existing images (select main)</p>
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+                <p class="text-xs font-bold">Existing images</p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="text-xs font-semibold text-zinc-600 inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" id="product-images-select-all" class="rounded border-zinc-300">
+                        Select all
+                    </label>
+                    <button
+                        type="button"
+                        id="product-images-delete-selected"
+                        disabled
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-rose-100"
+                    >
+                        @include('admin.partials.icons', ['name' => 'trash', 'size' => 14])
+                        Delete selected
+                    </button>
+                </div>
+            </div>
+            <p class="text-[11px] text-zinc-500 mb-3">Mark one as main, or select several to delete at once.</p>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 @foreach ($product->images as $image)
-                    <div class="border border-zinc-200 rounded-xl p-2 space-y-2">
+                    <div class="border border-zinc-200 rounded-xl p-2 space-y-2 product-image-card">
+                        <label class="text-xs font-semibold text-zinc-600 inline-flex items-center gap-1.5 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                class="product-image-select rounded border-zinc-300"
+                                value="{{ $image->id }}"
+                                form="delete-selected-images"
+                                name="image_ids[]"
+                            >
+                            Select
+                        </label>
                         <img src="{{ $image->url() }}" alt="" class="aspect-[4/5] w-full object-cover rounded-lg bg-zinc-100">
                         <label class="text-xs flex items-center gap-1.5">
                             <input type="radio" name="primary_image_id" value="{{ $image->id }}" @checked($image->is_primary)> Main image
@@ -269,6 +303,15 @@
             @csrf @method('DELETE')
         </form>
     @endforeach
+    <form
+        id="delete-selected-images"
+        method="POST"
+        action="{{ route('admin.products.images.destroy-many', $product) }}"
+        class="hidden"
+    >
+        @csrf
+        @method('DELETE')
+    </form>
 @endif
 
 @push('head')
@@ -692,6 +735,52 @@
         input.files = dt.files;
         renderPreviews(input.files);
     });
+})();
+
+(function () {
+    const selectAll = document.getElementById('product-images-select-all');
+    const deleteBtn = document.getElementById('product-images-delete-selected');
+    const bulkForm = document.getElementById('delete-selected-images');
+    if (!selectAll || !deleteBtn || !bulkForm) return;
+
+    const boxes = () => Array.from(document.querySelectorAll('.product-image-select'));
+
+    const syncDeleteBtn = () => {
+        const checked = boxes().filter((el) => el.checked).length;
+        deleteBtn.disabled = checked === 0;
+        deleteBtn.textContent = checked > 0 ? `Delete selected (${checked})` : 'Delete selected';
+        selectAll.checked = boxes().length > 0 && boxes().every((el) => el.checked);
+        selectAll.indeterminate = checked > 0 && checked < boxes().length;
+    };
+
+    selectAll.addEventListener('change', () => {
+        boxes().forEach((el) => {
+            el.checked = selectAll.checked;
+        });
+        syncDeleteBtn();
+    });
+
+    document.addEventListener('change', (e) => {
+        if (e.target?.classList?.contains('product-image-select')) {
+            syncDeleteBtn();
+        }
+    });
+
+    deleteBtn.addEventListener('click', async () => {
+        const checked = boxes().filter((el) => el.checked);
+        if (!checked.length) return;
+
+        const confirmed = await window.heyrakiConfirm({
+            title: 'Delete selected images?',
+            text: `${checked.length} image(s) will be permanently deleted.`,
+            confirmText: 'Yes, delete',
+        });
+        if (!confirmed) return;
+
+        bulkForm.submit();
+    });
+
+    syncDeleteBtn();
 })();
 </script>
 @endpush
