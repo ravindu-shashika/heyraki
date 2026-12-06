@@ -983,8 +983,8 @@ export default function HeyrakiEcommerceStore() {
       )}
 
       {/* Top Utility Auth Bar */}
-      <div className="bg-zinc-950 text-zinc-300 px-4 sm:px-8 py-2 text-xs">
-        <div className="max-w-[1380px] mx-auto flex items-center justify-between">
+      <div className="bg-zinc-950 text-zinc-300 py-2 text-xs">
+        <div className="w-full px-3 sm:px-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5 font-mono text-[11px] text-zinc-400">
             <span className="text-white font-semibold">LKR (Rs.)</span>
             <span aria-hidden="true">·</span>
@@ -1036,7 +1036,7 @@ export default function HeyrakiEcommerceStore() {
 
       {/* Primary Header (Strict 3-Zone Top Bar Contract) */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xl border-b border-zinc-200/80">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-8 h-18 flex items-center justify-between gap-8">
+        <div className="w-full px-3 sm:px-4 h-18 flex items-center justify-between gap-8">
           {/* Zone 1: Brand Wordmark */}
           <button
             onClick={() => navigateTo('home')}
