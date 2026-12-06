@@ -17,6 +17,8 @@ class MemberResource extends JsonResource
             'email' => $this->email,
             'phone' => $this->phone,
             'whatsapp' => $this->whatsapp,
+            'address' => $this->address,
+            'city' => $this->city,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

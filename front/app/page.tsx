@@ -48,6 +48,8 @@ import {
   logoutMember,
   fetchMemberMe,
   fetchMemberOrders,
+  updateMemberProfile,
+  updateMemberPassword,
   getMemberToken,
   type ApiBanner,
   type ApiMember,
@@ -103,7 +105,8 @@ type ActiveView =
   | 'teamwear'
   | 'teamwearPdp'
   | 'wishlist'
-  | 'memberOrders';
+  | 'memberOrders'
+  | 'memberAccount';
 
 type SidebarTaxonomy = typeof SIDEBAR_TAXONOMY;
 
@@ -255,6 +258,25 @@ export default function HeyrakiEcommerceStore() {
     password: '',
     password_confirmation: '',
   });
+  const [profileForm, setProfileForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    whatsapp: '',
+    address: '',
+    city: '',
+  });
+  const [passwordForm, setPasswordForm] = useState({
+    current_password: '',
+    password: '',
+    password_confirmation: '',
+  });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   // Cart starts empty — filled by shop/PDP actions
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -366,16 +388,18 @@ export default function HeyrakiEcommerceStore() {
     };
   }, []);
 
-  const applyMemberToCheckout = (profile: ApiMember) => {
+  const applyMemberToCheckout = (profile: ApiMember, force = false) => {
     const parts = profile.name.trim().split(/\s+/);
     const firstName = parts[0] || '';
     const lastName = parts.slice(1).join(' ');
     setCustomerDetails((prev) => ({
       ...prev,
-      firstName: prev.firstName || firstName,
-      lastName: prev.lastName || lastName,
-      email: prev.email || profile.email,
-      phone: prev.phone || profile.phone,
+      firstName: force || !prev.firstName ? firstName : prev.firstName,
+      lastName: force || !prev.lastName ? lastName : prev.lastName,
+      email: force || !prev.email ? profile.email : prev.email,
+      phone: force || !prev.phone ? profile.phone : prev.phone,
+      address: force || !prev.address ? profile.address || prev.address : prev.address,
+      city: force || !prev.city ? profile.city || prev.city : prev.city,
     }));
   };
 
@@ -388,6 +412,7 @@ export default function HeyrakiEcommerceStore() {
         const profile = await fetchMemberMe();
         if (cancelled) return;
         setMember(profile);
+        syncProfileForm(profile);
         applyMemberToCheckout(profile);
       } catch {
         if (cancelled) return;
@@ -427,14 +452,16 @@ export default function HeyrakiEcommerceStore() {
           password_confirmation: authForm.password_confirmation,
         });
         setMember(result.member);
-        applyMemberToCheckout(result.member);
+        syncProfileForm(result.member);
+        applyMemberToCheckout(result.member, true);
       } else {
         const result = await loginMember({
           email: authForm.email.trim(),
           password: authForm.password,
         });
         setMember(result.member);
-        applyMemberToCheckout(result.member);
+        syncProfileForm(result.member);
+        applyMemberToCheckout(result.member, true);
       }
       setAuthForm({
         name: '',
@@ -460,8 +487,92 @@ export default function HeyrakiEcommerceStore() {
     }
     setMember(null);
     setMemberOrders([]);
-    if (activeView === 'memberOrders') {
+    if (activeView === 'memberOrders' || activeView === 'memberAccount') {
       navigateTo('home');
+    }
+  };
+
+  const syncProfileForm = (profile: ApiMember) => {
+    setProfileForm({
+      name: profile.name || '',
+      email: profile.email || '',
+      phone: profile.phone || '',
+      whatsapp: profile.whatsapp || '',
+      address: profile.address || '',
+      city: profile.city || '',
+    });
+  };
+
+  const openMemberAccount = () => {
+    if (!member) {
+      openAuthModal('login');
+      return;
+    }
+    syncProfileForm(member);
+    setProfileMessage(null);
+    setProfileError(null);
+    setPasswordMessage(null);
+    setPasswordError(null);
+    setPasswordForm({
+      current_password: '',
+      password: '',
+      password_confirmation: '',
+    });
+    navigateTo('memberAccount');
+  };
+
+  const handleProfileSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (profileSaving || !member) return;
+    if (!isValidPhone(profileForm.phone) || !isValidPhone(profileForm.whatsapp)) {
+      setProfileError(PHONE_ERROR);
+      return;
+    }
+    setProfileSaving(true);
+    setProfileError(null);
+    setProfileMessage(null);
+    try {
+      const updated = await updateMemberProfile({
+        name: profileForm.name.trim(),
+        email: profileForm.email.trim(),
+        phone: sanitizePhoneInput(profileForm.phone),
+        whatsapp: sanitizePhoneInput(profileForm.whatsapp),
+        address: profileForm.address.trim() || null,
+        city: profileForm.city.trim() || null,
+      });
+      setMember(updated);
+      syncProfileForm(updated);
+      applyMemberToCheckout(updated, true);
+      setProfileMessage('Profile saved.');
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : 'Failed to save profile');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const handlePasswordSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordSaving || !member) return;
+    setPasswordSaving(true);
+    setPasswordError(null);
+    setPasswordMessage(null);
+    try {
+      await updateMemberPassword({
+        current_password: passwordForm.current_password,
+        password: passwordForm.password,
+        password_confirmation: passwordForm.password_confirmation,
+      });
+      setPasswordForm({
+        current_password: '',
+        password: '',
+        password_confirmation: '',
+      });
+      setPasswordMessage('Password updated.');
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : 'Failed to update password');
+    } finally {
+      setPasswordSaving(false);
     }
   };
 
@@ -1001,6 +1112,12 @@ export default function HeyrakiEcommerceStore() {
                   <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
                   <span>{member.name}</span>
                 </span>
+                <button
+                  onClick={openMemberAccount}
+                  className="text-zinc-300 hover:text-white font-medium transition-colors cursor-pointer"
+                >
+                  Account
+                </button>
                 <button
                   onClick={() => void loadMemberOrders()}
                   className="text-zinc-300 hover:text-white font-medium transition-colors cursor-pointer"
@@ -2624,6 +2741,36 @@ export default function HeyrakiEcommerceStore() {
                     </button>
                   </div>
 
+                  {member ? (
+                    <p className="text-[11px] text-zinc-600 rounded-xl bg-zinc-50 border border-zinc-100 px-3 py-2.5">
+                      Ordering as <span className="font-semibold text-zinc-950">{member.name}</span>.
+                      This order is saved to your account.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-600 rounded-xl bg-zinc-50 border border-zinc-100 px-3 py-2.5">
+                      <span>Guest checkout — no account needed.</span>
+                      <span className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openAuthModal('login')}
+                          className="font-semibold text-zinc-950 underline hover:no-underline cursor-pointer"
+                        >
+                          Log in
+                        </button>
+                        <span className="text-zinc-300" aria-hidden="true">
+                          ·
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openAuthModal('register')}
+                          className="font-semibold text-zinc-950 underline hover:no-underline cursor-pointer"
+                        >
+                          Sign up
+                        </button>
+                      </span>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-semibold text-zinc-700 mb-1">
@@ -2752,6 +2899,180 @@ export default function HeyrakiEcommerceStore() {
               </div>
             </div>
           )}
+        </main>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW: MEMBER ACCOUNT                                                  */}
+      {/* ===================================================================== */}
+      {activeView === 'memberAccount' && member && (
+        <main className="flex-1 max-w-[720px] w-full mx-auto px-4 sm:px-8 py-10 space-y-8">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-extrabold text-zinc-950">My Account</h1>
+              <p className="text-sm text-zinc-500 mt-1">Update your details and password</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadMemberOrders()}
+              className="px-4 py-2 rounded-xl border border-zinc-200 text-xs font-bold hover:border-zinc-900 cursor-pointer"
+            >
+              My Orders
+            </button>
+          </div>
+
+          <form
+            onSubmit={(e) => void handleProfileSave(e)}
+            className="bg-white rounded-2xl border border-zinc-200 p-6 space-y-4"
+          >
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
+              Profile
+            </h2>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">Name</label>
+              <input
+                type="text"
+                required
+                value={profileForm.name}
+                onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">Email</label>
+              <input
+                type="email"
+                required
+                value={profileForm.email}
+                onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">Phone</label>
+                <input
+                  type="tel"
+                  required
+                  inputMode="numeric"
+                  value={profileForm.phone}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, phone: sanitizePhoneInput(e.target.value) })
+                  }
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">WhatsApp</label>
+                <input
+                  type="tel"
+                  required
+                  inputMode="numeric"
+                  value={profileForm.whatsapp}
+                  onChange={(e) =>
+                    setProfileForm({
+                      ...profileForm,
+                      whatsapp: sanitizePhoneInput(e.target.value),
+                    })
+                  }
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">Address</label>
+              <input
+                type="text"
+                value={profileForm.address}
+                onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">City</label>
+              <input
+                type="text"
+                value={profileForm.city}
+                onChange={(e) => setProfileForm({ ...profileForm, city: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            {profileError ? (
+              <p className="text-xs text-rose-600 font-medium">{profileError}</p>
+            ) : null}
+            {profileMessage ? (
+              <p className="text-xs text-emerald-700 font-medium">{profileMessage}</p>
+            ) : null}
+            <button
+              type="submit"
+              disabled={profileSaving}
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-zinc-950 text-white text-xs font-bold hover:bg-zinc-800 cursor-pointer disabled:opacity-60"
+            >
+              {profileSaving ? 'Saving…' : 'Save profile'}
+            </button>
+          </form>
+
+          <form
+            onSubmit={(e) => void handlePasswordSave(e)}
+            className="bg-white rounded-2xl border border-zinc-200 p-6 space-y-4"
+          >
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
+              Change password
+            </h2>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                Current password
+              </label>
+              <input
+                type="password"
+                required
+                value={passwordForm.current_password}
+                onChange={(e) =>
+                  setPasswordForm({ ...passwordForm, current_password: e.target.value })
+                }
+                className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">New password</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={passwordForm.password}
+                onChange={(e) => setPasswordForm({ ...passwordForm, password: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                Confirm new password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={passwordForm.password_confirmation}
+                onChange={(e) =>
+                  setPasswordForm({ ...passwordForm, password_confirmation: e.target.value })
+                }
+                className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-zinc-50 border border-zinc-200 focus:bg-white focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            {passwordError ? (
+              <p className="text-xs text-rose-600 font-medium">{passwordError}</p>
+            ) : null}
+            {passwordMessage ? (
+              <p className="text-xs text-emerald-700 font-medium">{passwordMessage}</p>
+            ) : null}
+            <button
+              type="submit"
+              disabled={passwordSaving}
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-zinc-950 text-white text-xs font-bold hover:bg-zinc-800 cursor-pointer disabled:opacity-60"
+            >
+              {passwordSaving ? 'Updating…' : 'Update password'}
+            </button>
+          </form>
         </main>
       )}
 

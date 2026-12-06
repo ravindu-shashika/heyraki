@@ -14,6 +14,8 @@ class Member extends Model
         'email',
         'phone',
         'whatsapp',
+        'address',
+        'city',
         'password',
     ];
 

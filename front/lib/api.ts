@@ -221,7 +221,24 @@ export type ApiMember = {
   email: string;
   phone: string;
   whatsapp: string;
+  address?: string | null;
+  city?: string | null;
   created_at?: string | null;
+};
+
+export type UpdateMemberProfilePayload = {
+  name: string;
+  email: string;
+  phone: string;
+  whatsapp: string;
+  address?: string | null;
+  city?: string | null;
+};
+
+export type UpdateMemberPasswordPayload = {
+  current_password: string;
+  password: string;
+  password_confirmation: string;
 };
 
 export type MemberAuthResponse = {
@@ -419,6 +436,21 @@ export async function fetchMemberMe() {
 export async function fetchMemberOrders() {
   const json = await apiFetch<ApiOrder[] | { data: ApiOrder[] }>('/members/orders');
   return unwrapList(json);
+}
+
+export async function updateMemberProfile(payload: UpdateMemberProfilePayload) {
+  const json = await apiFetch<ApiMember | { data: ApiMember }>('/members/me', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return unwrapOne(json);
+}
+
+export async function updateMemberPassword(payload: UpdateMemberPasswordPayload) {
+  return apiFetch<{ message?: string }>('/members/password', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
 }
 
 export { API_BASE };

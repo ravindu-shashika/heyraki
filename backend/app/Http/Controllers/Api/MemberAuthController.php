@@ -10,6 +10,7 @@ use App\Models\MemberToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class MemberAuthController extends Controller
@@ -73,6 +74,52 @@ class MemberAuthController extends Controller
         $member = $request->attributes->get('member');
 
         return new MemberResource($member);
+    }
+
+    public function updateProfile(Request $request): MemberResource
+    {
+        /** @var Member $member */
+        $member = $request->attributes->get('member');
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => [
+                'required',
+                'email',
+                'max:120',
+                Rule::unique('members', 'email')->ignore($member->id),
+            ],
+            'phone' => ['required', 'string', 'regex:/^\d{10}$/'],
+            'whatsapp' => ['required', 'string', 'regex:/^\d{10}$/'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $member->fill($data)->save();
+
+        return new MemberResource($member->fresh());
+    }
+
+    public function updatePassword(Request $request): JsonResponse
+    {
+        /** @var Member $member */
+        $member = $request->attributes->get('member');
+
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'confirmed', Password::defaults()],
+        ]);
+
+        if (! $member->verifyPassword($data['current_password'])) {
+            return response()->json([
+                'message' => 'Current password is incorrect.',
+                'errors' => ['current_password' => ['Current password is incorrect.']],
+            ], 422);
+        }
+
+        $member->forceFill(['password' => $data['password']])->save();
+
+        return response()->json(['message' => 'Password updated.']);
     }
 
     public function orders(Request $request): AnonymousResourceCollection

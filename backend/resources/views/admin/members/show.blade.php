@@ -15,6 +15,8 @@
         <p><span class="text-zinc-500">Email:</span> {{ $member->email }}</p>
         <p><span class="text-zinc-500">Phone:</span> {{ $member->phone }}</p>
         <p><span class="text-zinc-500">WhatsApp:</span> {{ $member->whatsapp }}</p>
+        <p><span class="text-zinc-500">Address:</span> {{ $member->address ?: '—' }}</p>
+        <p><span class="text-zinc-500">City:</span> {{ $member->city ?: '—' }}</p>
     </div>
     <div class="bg-white rounded-2xl border border-zinc-200 p-6 text-sm">
         <h2 class="font-extrabold text-base mb-2">Orders</h2>

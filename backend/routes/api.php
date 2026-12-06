@@ -33,6 +33,8 @@ Route::post('/members/login', [MemberAuthController::class, 'login']);
 Route::middleware(AuthenticateMember::class)->group(function () {
     Route::post('/members/logout', [MemberAuthController::class, 'logout']);
     Route::get('/members/me', [MemberAuthController::class, 'me']);
+    Route::patch('/members/me', [MemberAuthController::class, 'updateProfile']);
+    Route::put('/members/password', [MemberAuthController::class, 'updatePassword']);
     Route::get('/members/orders', [MemberAuthController::class, 'orders']);
 });
 
