@@ -35,15 +35,8 @@ import {
   formatLKR,
 } from '@/lib/catalog-data';
 import {
-  fetchProducts,
-  fetchCategories,
-  fetchBanners,
-  fetchContentBlocks,
-  fetchTeamwear,
-  fetchTeamwearCategories,
+  fetchStorefront,
   fetchTeamwearItem,
-  fetchSchools,
-  fetchTags,
   placeOrder,
   registerMember,
   loginMember,
@@ -460,47 +453,31 @@ export default function HeyrakiEcommerceStore() {
   );
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
     async function loadCatalog() {
       setCatalogLoading(true);
       setCatalogError(null);
       try {
-        const [
-          apiProducts,
-          apiCategories,
-          apiBanners,
-          apiTeamwear,
-          apiTeamwearCats,
-          apiSchools,
-          apiBlocks,
-          apiTags,
-        ] = await Promise.all([
-          fetchProducts(),
-          fetchCategories(),
-          fetchBanners(),
-          fetchTeamwear(),
-          fetchTeamwearCategories().catch(() => []),
-          fetchSchools(),
-          fetchContentBlocks().catch(() => []),
-          fetchTags().catch(() => []),
-        ]);
-        if (cancelled) return;
-        setProducts(apiProducts.map(mapApiProduct));
-        setApiCategories(apiCategories);
-        const mappedTaxonomy = mapApiTaxonomy(apiCategories);
+        const storefront = await fetchStorefront({ signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setProducts(storefront.products.map(mapApiProduct));
+        setApiCategories(storefront.categories);
+        const mappedTaxonomy = mapApiTaxonomy(storefront.categories);
         setSidebarTaxonomy(mappedTaxonomy.length > 0 ? mappedTaxonomy : SIDEBAR_TAXONOMY);
-        setBanners(apiBanners);
-        setTeamwearItems(apiTeamwear);
-        setTeamwearCategories(apiTeamwearCats);
-        setSchools(apiSchools);
-        setContentBlocks(indexContentBlocks(apiBlocks));
-        setCatalogTags(apiTags);
+        setBanners(storefront.banners);
+        setTeamwearItems(storefront.teamwear);
+        setTeamwearCategories(storefront.teamwear_categories);
+        setSchools(storefront.schools);
+        setContentBlocks(indexContentBlocks(storefront.content_blocks));
+        setCatalogTags(storefront.tags);
         setHomeTeeTab((prev) =>
-          prev === 'ALL' || apiTags.some((t) => t.name === prev) ? prev : 'ALL'
+          prev === 'ALL' || storefront.tags.some((t) => t.name === prev) ? prev : 'ALL'
         );
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+          return;
+        }
         setCatalogError(err instanceof Error ? err.message : 'Failed to load catalog');
         setProducts([]);
         setApiCategories([]);
@@ -508,13 +485,13 @@ export default function HeyrakiEcommerceStore() {
         setTeamwearCategories([]);
         setSchools([]);
       } finally {
-        if (!cancelled) setCatalogLoading(false);
+        if (!controller.signal.aborted) setCatalogLoading(false);
       }
     }
 
     loadCatalog();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
@@ -881,32 +858,29 @@ export default function HeyrakiEcommerceStore() {
   // Restore teamwear PDP after catalog loads / on refresh / deep link
   useEffect(() => {
     if (!pendingTeamwearSlug) return;
+    if (catalogLoading) return;
 
     const localMatch = teamwearItems.find((item) => item.slug === pendingTeamwearSlug);
     if (localMatch) {
       setSelectedTeamwear(localMatch);
-      if (activeView !== 'teamwearPdp') {
-        setActiveView('teamwearPdp');
-      }
+      setActiveView((view) => (view === 'teamwearPdp' ? view : 'teamwearPdp'));
       return;
     }
 
-    if (catalogLoading) return;
-
-    let cancelled = false;
-    fetchTeamwearItem(pendingTeamwearSlug)
+    const controller = new AbortController();
+    fetchTeamwearItem(pendingTeamwearSlug, { signal: controller.signal })
       .then((item) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setSelectedTeamwear(item);
         setTeamwearItems((prev) =>
           prev.some((existing) => existing.slug === item.slug) ? prev : [...prev, item]
         );
-        if (activeView !== 'teamwearPdp') {
-          setActiveView('teamwearPdp');
-        }
+        setActiveView('teamwearPdp');
       })
-      .catch(() => {
-        if (cancelled) return;
+      .catch((err) => {
+        if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+          return;
+        }
         setSelectedTeamwear(null);
         setPendingTeamwearSlug(null);
         setActiveView('teamwear');
@@ -914,9 +888,11 @@ export default function HeyrakiEcommerceStore() {
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [pendingTeamwearSlug, teamwearItems, catalogLoading, activeView]);
+    // Intentionally omit teamwearItems / activeView so appending a fetched item does not re-fire.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pending slug + catalog gate only
+  }, [pendingTeamwearSlug, catalogLoading]);
 
   // Restore view from hash on first load / refresh
   useEffect(() => {
@@ -1281,14 +1257,22 @@ export default function HeyrakiEcommerceStore() {
       <div className="bg-zinc-950 text-zinc-300 py-2 text-xs">
         <div className="w-full px-3 sm:px-4 flex items-center justify-between">
           <div
-            className="flex items-center gap-2.5 font-mono text-[11px] text-zinc-400"
-            style={blockStyle(contentBlocks, 'header.utility')}
+            className="flex items-center gap-2.5 font-mono text-[11px] text-zinc-400 min-h-[1.25rem]"
+            style={
+              catalogLoading && !contentBlocks['header.utility']
+                ? undefined
+                : blockStyle(contentBlocks, 'header.utility')
+            }
+            aria-busy={catalogLoading && !contentBlocks['header.utility']}
             dangerouslySetInnerHTML={{
-              __html: blockBody(
-                contentBlocks,
-                'header.utility',
-                'LKR (Rs.) · Free Islandwide Express Shipping · 280 GSM Heavyweight Cotton Archive'
-              ),
+              __html:
+                catalogLoading && !contentBlocks['header.utility']
+                  ? '&nbsp;'
+                  : blockBody(
+                      contentBlocks,
+                      'header.utility',
+                      'LKR (Rs.) · Free Islandwide Express Shipping · 280 GSM Heavyweight Cotton Archive'
+                    ),
             }}
           />
           <div className="flex items-center gap-4 text-[11px]">

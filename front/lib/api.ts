@@ -345,6 +345,9 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
+    if (init?.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
     let message = `API ${res.status}`;
     try {
       const body = await res.json();
@@ -363,6 +366,24 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   return res.json() as Promise<T>;
+}
+
+export type ApiStorefront = {
+  products: ApiProduct[];
+  categories: ApiCategory[];
+  banners: ApiBanner[];
+  teamwear: ApiTeamwearItem[];
+  teamwear_categories: ApiTeamwearCategory[];
+  schools: ApiSchool[];
+  content_blocks: ApiContentBlock[];
+  tags: ApiTag[];
+};
+
+export async function fetchStorefront(init?: { signal?: AbortSignal }): Promise<ApiStorefront> {
+  return apiFetch<ApiStorefront>('/storefront', {
+    cache: 'no-store',
+    signal: init?.signal,
+  });
 }
 
 function unwrapList<T>(payload: T[] | { data: T[] }): T[] {
@@ -402,7 +423,9 @@ export async function fetchBanners(placement?: string) {
 }
 
 export async function fetchContentBlocks() {
-  const json = await apiFetch<ApiContentBlock[] | { data: ApiContentBlock[] }>('/content-blocks');
+  const json = await apiFetch<ApiContentBlock[] | { data: ApiContentBlock[] }>('/content-blocks', {
+    cache: 'no-store',
+  });
   return unwrapList(json);
 }
 
@@ -438,8 +461,11 @@ export async function fetchTeamwear(
   return unwrapList(json);
 }
 
-export async function fetchTeamwearItem(slug: string) {
-  const json = await apiFetch<ApiTeamwearItem | { data: ApiTeamwearItem }>(`/teamwear/${encodeURIComponent(slug)}`);
+export async function fetchTeamwearItem(slug: string, init?: { signal?: AbortSignal }) {
+  const json = await apiFetch<ApiTeamwearItem | { data: ApiTeamwearItem }>(
+    `/teamwear/${encodeURIComponent(slug)}`,
+    { signal: init?.signal }
+  );
   return unwrapOne(json);
 }
 

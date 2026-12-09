@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\MemberAuthController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\SchoolController;
+use App\Http\Controllers\Api\StorefrontController;
 use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\Api\TeamwearCategoryController;
 use App\Http\Controllers\Api\TeamwearController;
@@ -16,6 +17,8 @@ use App\Http\Middleware\AuthenticateMember;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['ok' => true, 'app' => config('app.name')]));
+
+Route::get('/storefront', StorefrontController::class);
 
 Route::get('/banners', [BannerController::class, 'index']);
 Route::get('/categories', [CategoryController::class, 'index']);
